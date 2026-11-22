@@ -217,14 +217,14 @@ d.innerHTML='<div class="av'+(x.live?' live':'')+'" style="background:'+C[h%C.le
 
 
 # ------------------------------------------------------------------ reserve tightness, drag to explore
-def tightness_lab(ind: dict, height: int = 300) -> None:
+def tightness_lab(ind: dict, height: int = 330) -> None:
     """Gauge plus four sliders that start at today's real readings. Dragging recomputes the score, the opening
     liquidity and the stress scenario in the browser, with the same rule as atlas.live.to_simulation."""
     data = json.dumps({"spread": ind["spread_bp"], "tail": ind["sofr_tail_bp"], "tga": ind["tga_5d_change_bn"], "rrp": ind["rrp_20d_avg_bn"]})
     html = """<div class="w"><div><svg viewBox="0 0 240 140" id="gg"></svg><div class="out"><div><div class="k mono">Opening liquidity</div><div class="v" id="liq">–</div></div>
 <div><div class="k mono">Scenario</div><div class="v sm" id="stress">–</div></div></div></div><div id="sl"></div></div><style>
-.w{background:#fff;border:1px solid __LINE__;border-radius:16px;padding:12px 16px;display:grid;grid-template-columns:250px 1fr;gap:22px;align-items:center}
-@media(max-width:620px){.w{grid-template-columns:1fr}}.out{display:flex;gap:18px;justify-content:center;margin-top:2px}
+.w{background:#fff;border:1px solid __LINE__;border-radius:16px;padding:12px 16px;display:grid;grid-template-columns:210px 1fr;gap:18px;align-items:center}
+@media(max-width:460px){.w{grid-template-columns:1fr}}.out{display:flex;gap:18px;justify-content:center;margin-top:2px}
 .k{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:__MUTED__}.v{font:650 22px Inter;color:__INK__;font-variant-numeric:tabular-nums}.sm{font-size:15px;padding-top:5px}
 .s{margin:9px 0}.t{display:flex;justify-content:space-between;font-size:12.5px;color:__INK2__;margin-bottom:3px}.t b{color:__INK__;font-variant-numeric:tabular-nums}
 .t i{font-style:normal;color:__MUTED__;font-size:11px;margin-left:6px}input[type=range]{width:100%;accent-color:__PRIMARY__;cursor:grab}

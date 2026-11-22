@@ -26,7 +26,9 @@ inject_css()
 
 
 def _named() -> None:
-    if st.session_state.user.strip():
+    from atlas_app.state import _recently_seen
+    name = st.session_state.user.strip()
+    if name and not _recently_seen(name):
         log("joined", {})
 
 

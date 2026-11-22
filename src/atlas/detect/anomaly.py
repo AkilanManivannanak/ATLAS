@@ -342,6 +342,15 @@ def run_detection_experiment(config: NexusPayConfig = NexusPayConfig(), *, histo
     }
 
 
+def _reason(names: tuple, parts: list, corridor_z: float) -> str:
+    """Name the strongest signal behind a score, and say which way an amount deviates: an unusually small payment
+    scores like an unusually large one in this detector, and an investigator needs to know which it is."""
+    k = int(np.argmax(parts))
+    if k == 0:
+        return "much larger than usual for this corridor" if corridor_z > 0 else "much smaller than usual for this corridor"
+    return names[k]
+
+
 def score_payments(payments: Sequence[dict], history: Sequence[Sequence[dict]] | None = None, top: int = 25) -> dict:
     """Score one day of payments (dict rows as in ``SimulationResult.payments``) with the training-free detector.
 
@@ -372,6 +381,6 @@ def score_payments(payments: Sequence[dict], history: Sequence[Sequence[dict]] |
                  X[i, f["receiver_fan_in_30m"]], 3.0 if X[i, f["limit_proximity"]] > 0.9 else 0.0, X[i, f["repeat_60s"]] * 3.0]
         r = rows[i]
         alerts.append({"payment_id": r.payment_id, "rail": r.rail, "sender": r.sender, "receiver": r.receiver, "amount_minor": r.amount_minor,
-                       "at": r.at.isoformat(), "score": round(float(score[i]), 3), "reason": names[int(np.argmax(parts))]})
+                       "at": r.at.isoformat(), "score": round(float(score[i]), 3), "reason": _reason(names, parts, X[i, f["corridor_z"]])})
     return {"version": DETECT_VERSION, "mode": mode, "payments_scored": len(rows), "alerts": alerts,
             "note": "Scores rank payments for human review; nothing is blocked automatically."}

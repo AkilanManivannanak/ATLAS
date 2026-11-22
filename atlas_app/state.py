@@ -52,7 +52,18 @@ def init() -> None:
             name = ""
         if name and not st.session_state.user:
             st.session_state.user = name
-            log("joined", {"via": "personal link"})
+            if not _recently_seen(name):
+                log("joined", {"via": "personal link"})
+
+
+def _recently_seen(name: str, minutes: int = 30) -> bool:
+    """True if this person already did something in the last half hour: a page reload is not a new visit."""
+    from datetime import UTC, datetime, timedelta
+    try:
+        cutoff = (datetime.now(UTC) - timedelta(minutes=minutes)).isoformat(timespec="seconds")
+        return any(e["user"] == name and e["at"] >= cutoff for e in workspace().events(300))
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def usd(v: float, signed: bool = False) -> str:
