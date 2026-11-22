@@ -197,15 +197,21 @@ def indicators(md: MarketData, as_of: str | None = None) -> dict:
     score = round(sum(parts.values()), 1)
     regime = "calm" if score < 35 else "firm" if score < 65 else "tight"
     last_day = date.fromisoformat(sofr[-1]["date"]) if sofr else datetime.now(UTC).date()
-    nxt = last_day + timedelta(days=1)
-    while nxt.weekday() >= 5:
-        nxt += timedelta(days=1)
-    month_end_near = (nxt + timedelta(days=3)).month != nxt.month
+    # The simulated day is the market day itself. Month-end pressure applies on the last two business days of a month.
+    left, d = 0, last_day
+    while True:
+        d += timedelta(days=1)
+        if d.month != last_day.month:
+            break
+        if d.weekday() < 5:
+            left += 1
+    month_end_near = left <= 1
+    quarter_end = month_end_near and last_day.month in (3, 6, 9, 12)
     return {
         "as_of": sofr[-1]["date"] if sofr else None, "sofr_pct": sofr[-1]["rate"] if sofr else None, "effr_pct": effr[-1]["rate"] if effr else None,
         "sofr_volume_bn": sofr[-1]["volume_bn"] if sofr else None, "spread_bp": s_now, "spread_20d_avg_bp": round(mean(last20), 1),
         "days_sofr_above_effr_20d": sum(1 for x in last20 if x > 0), "sofr_tail_bp": tail_now, "rrp_bn": round(rrp_now, 2), "rrp_20d_avg_bn": round(rrp_20, 2),
-        "tga_bn": round(tga_now, 1), "tga_5d_change_bn": round(drain, 1), "month_end_near": month_end_near, "score": score, "regime": regime,
+        "tga_bn": round(tga_now, 1), "tga_5d_change_bn": round(drain, 1), "month_end_near": month_end_near, "quarter_end": quarter_end, "score": score, "regime": regime,
         "score_parts": {k: round(v, 1) for k, v in parts.items()}, "spread_series": spread, "tail_series": tail,
         "method": "Heuristic weights, not an estimated model: 40 SOFR-EFFR spread (0-15bp), 20 SOFR 99th-1st percentile tail above 8bp, "
                   "20 five-day TGA increase (0-$100bn), 20 RRP 20-day average below $500bn.",
@@ -219,7 +225,8 @@ def to_simulation(ind: dict) -> dict:
     if ind["regime"] == "tight":
         stress, why = "liquidity_hoarding", "readings are tight, so banks are assumed to hold back outgoing payments"
     elif ind["month_end_near"]:
-        stress, why = "concentrated_outflows", "month-end is close, so outflows are assumed to bunch"
+        period = "quarter-end" if ind.get("quarter_end") else "month-end"
+        stress, why = "concentrated_outflows", f"it is {period}, so outflows are assumed to bunch"
     elif ind["regime"] == "firm":
         stress, why = "funding_disruption", "readings are firm, so one funding line is assumed to wobble"
     else:

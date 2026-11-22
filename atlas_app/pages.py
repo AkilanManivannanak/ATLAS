@@ -187,12 +187,12 @@ def page_overview() -> None:
             f"{r['scenario']['payments']:,} payments · {usd(r['scenario']['value_usd'])}")
     ui.network(r["_frames"], meta=meta)
     ui.tiles(kpi_items(r, s.pinned), cols=3)
-    a, b, _ = st.columns([1, 1, 4])
-    if a.button(":material/push_pin: Pin baseline", width="stretch", help="Later runs show their change against this one."):
+    a, b, _ = st.columns([1, 1, 3])
+    if a.button(":material/push_pin: Pin", width="stretch", help="Pin this day as the baseline: later runs show their change against it."):
         s.pinned = {"kpis": r["kpis"], "series": r["series"], "choices": r["choices"]}
         log("pinned", r["choices"])
         st.rerun()
-    if s.pinned and b.button("Clear baseline", width="stretch"):
+    if s.pinned and b.button("Clear", width="stretch", help="Clear the pinned baseline"):
         s.pinned = None
         st.rerun()
 
@@ -202,10 +202,10 @@ def page_overview() -> None:
     bank = st.selectbox("Bank", f["banks"], index=f["banks"].index(worst), label_visibility="collapsed")
     d = bank_detail(r["_run"], bank)
     m = st.columns(4)
-    m[0].metric("Deepest net debit", usd(-d["lowest_minor"] / 100))
-    m[1].metric("Liquidity at open", usd(d["available_minor"] / 100))
-    m[2].metric("Own payments settled", f"{d['own_settled_share'] * 100:.1f}%")
-    m[3].metric("Payments unsettled", f"{d['unsettled_count']}")
+    m[0].metric("Deepest debit", usd(-d["lowest_minor"] / 100))
+    m[1].metric("Opening liq.", usd(d["available_minor"] / 100))
+    m[2].metric("Own settled", f"{d['own_settled_share'] * 100:.1f}%")
+    m[3].metric("Unsettled", f"{d['unsettled_count']}")
     left, right = st.columns([3, 2])
     fig = go.Figure(go.Scatter(x=[c[0] for c in d["curve"]], y=[c[1] / 100 for c in d["curve"]], mode="lines", line=dict(color=p["primary"], width=2.4, shape="hv"),
                                fill="tozeroy", fillcolor=rgba(p["primary"], 0.08), hovertemplate="%{x}: %{y:$,.3s}<extra></extra>"))
@@ -286,8 +286,10 @@ def page_markets() -> None:
                     + "<br>".join(sim["explanation"]) + "</div></div>", unsafe_allow_html=True)
         st.button("Use this market day everywhere", type="primary", width="stretch", on_click=_use_market, args=(past, pick))
     with b:
-        r = current(stress=sim["stress"], liq=sim["liq"])
-        base = current(stress="baseline", liq=18)
+        passive = dict(policy="priority", controller="none", auction="none")
+        r = current(_log=False, stress=sim["stress"], liq=sim["liq"], **passive)
+        base = current(_log=False, stress="baseline", liq=18, **passive)
+        lede("Compared with a normal day at 18% liquidity.", "Same payments, priority queue, passive treasury, no auction: the same setup as the live row on Command center")
         ui.tiles([dict(label="Settled on that day", value=r["kpis"]["settled_pct"], fmt="pct", edge="good" if r["kpis"]["settled_pct"] >= 99 else "warn", base=base["kpis"]["settled_pct"]),
                   dict(label="Cost of the day", value=r["kpis"]["cost_usd"], fmt="usd", edge="a", low=True, base=base["kpis"]["cost_usd"]),
                   dict(label="Left unsettled", value=r["kpis"]["unsettled_usd"], fmt="usd", edge="bad", low=True, base=base["kpis"]["unsettled_usd"]),
@@ -344,8 +346,8 @@ def page_stress() -> None:
     eyebrow("3 · Liquidity sweep")
     if st.button("Sweep opening liquidity from 6% to 30% for A and B"):
         with st.spinner("Twelve simulated days…"):
-            s.sweep = {"A": liquidity_sweep(lambda pct: current(policy=pa, controller=ta, auction=aa, liq=pct)),
-                       "B": liquidity_sweep(lambda pct: current(policy=pb, controller=tb, auction=ab, liq=pct)), "key": (*log_key, s.seed, s.source)}
+            s.sweep = {"A": liquidity_sweep(lambda pct: current(_log=False, policy=pa, controller=ta, auction=aa, liq=pct)),
+                       "B": liquidity_sweep(lambda pct: current(_log=False, policy=pb, controller=tb, auction=ab, liq=pct)), "key": (*log_key, s.seed, s.source)}
     sw = s.get("sweep")
     if sw and sw["key"] == (*log_key, s.seed, s.source):
         fig = make_subplots(rows=1, cols=2, subplot_titles=("Large-value value settled", "Cost of the day"))
@@ -363,14 +365,14 @@ def page_stress() -> None:
     target = st.slider("Must settle at least (% of large-value value)", 90.0, 100.0, 99.0, 0.5)
     if st.button("Find the breaking point", type="primary"):
         lo, hi, tried = 2, 40, []
-        top = current(policy=pb, controller=tb, auction=ab, liq=hi)
+        top = current(_log=False, policy=pb, controller=tb, auction=ab, liq=hi)
         tried.append((hi, top["kpis"]["settled_pct"]))
         if top["kpis"]["settled_pct"] < target:
             s.rev = {"found": None, "tried": tried, "target": target}
         else:
             while hi - lo > 1:
                 mid = (lo + hi) // 2
-                v = current(policy=pb, controller=tb, auction=ab, liq=mid)["kpis"]["settled_pct"]
+                v = current(_log=False, policy=pb, controller=tb, auction=ab, liq=mid)["kpis"]["settled_pct"]
                 tried.append((mid, v))
                 lo, hi = (lo, mid) if v >= target else (mid, hi)
             s.rev = {"found": hi, "tried": tried, "target": target}
@@ -446,7 +448,10 @@ def _narrative(a: dict, pays: list[dict]) -> str:
              f"was flagged for: {a['reason']} (score {a['score']:.1f}).",
              f"{a['sender']} sent {len(sender_day)} payments today totalling {usd(sum(x['amount_minor'] for x in sender_day) / 100)}."]
     if med:
-        lines.append(f"The other {len(corridor)} {a['rail'].upper()} payments in this corridor today have a median of {usd(med / 100)}; this one is {a['amount_minor'] / med:.1f}× that.")
+        ratio = a["amount_minor"] / med
+        rel = f"{ratio:.1f}× that" if ratio >= 1 else f"about 1/{round(1 / ratio):,} of that"
+        thin = " That is a thin comparison, so weigh it lightly." if len(corridor) < 5 else ""
+        lines.append(f"The other {len(corridor)} {a['rail'].upper()} payments in this corridor today have a median of {usd(med / 100)}; this one is {rel}.{thin}")
     else:
         lines.append("No other payment used this corridor today, so there is no corridor baseline.")
     lines.append("Every figure above is computed from the day's ledger. Recommended next step: confirm with the sender's operations desk before any action.")
@@ -502,17 +507,21 @@ def page_alerts() -> None:
         st.markdown(f'<div class="cite">{_narrative(a, pays)}</div>', unsafe_allow_html=True)
         prev = dec.get(a["payment_id"])
         if prev:
-            st.caption(f"Decided by **{prev['user']}** at {prev['at'][:16].replace('T', ' ')} UTC: **{prev['decision']}**. {prev['note']}")
+            nice_d = {"clear": "Cleared", "escalate": "Escalated", "file_report": "Report filed"}.get(prev["decision"], prev["decision"])
+            st.caption(f"Decided by **{prev['user']}** at {prev['at'][:16].replace('T', ' ')} UTC: **{nice_d}**. {prev['note']}")
         note = st.text_input("Note for the file", key=f"note_{a['payment_id']}", placeholder="what you checked, who you called")
         b = st.columns(3)
         for c, d, label in zip(b, DECISIONS, (":material/check: Clear", ":material/priority_high: Escalate", ":material/description: File report")):
             if c.button(label, key=f"d_{d}_{a['payment_id']}", width="stretch", type="primary" if d == "escalate" else "secondary"):
                 workspace().decide(who(), a["payment_id"], run_id, d, note)
-                st.toast(f"{a['payment_id']}: {d} · saved for the team")
+                st.session_state.pop(f"note_{a['payment_id']}", None)
+                st.toast(f"{a['payment_id']}: {label.split(': ', 1)[-1]} · saved for the team")
                 st.rerun()
     det = artifact("anomaly_detection.json")
     if det and det.get("explainability"):
-        eyebrow("Inside the model")
+        eyebrow("Inside the trained challenger model")
+        lede("The queue above is ranked by the rule-based detector, which needs no training. This is the supervised model it is checked against.",
+             "Permutation importance and noise robustness for the gradient-boosted challenger on held-out simulated days")
         imp = det["explainability"]["gbt"][:7][::-1]
         a2, b2 = st.columns(2)
         fig = go.Figure(go.Bar(y=[x["feature"].replace("_", " ") for x in imp], x=[x["drop_in_pr_auc"] for x in imp], orientation="h", marker=dict(color=p["primary"])))
@@ -528,6 +537,9 @@ def page_controls() -> None:
     p = palette()
     st.title("Controls")
     r = current()
+    ss = st.session_state
+    st.markdown(f'<span class="tag">Scenario <b>{STRESS[ss.stress]}</b></span><span class="tag">Liquidity <b>{ss.liq}%</b></span>'
+                f'<span class="tag">Treasury <b>{TREASURY[ss.controller]}</b></span>', unsafe_allow_html=True)
     t1, t2 = st.tabs(["Intraday liquidity report (BCBS 248)", "Tamper with the ledger"])
     with t1:
         lede("Who ran out of liquidity, and when.", "BCBS 248 intraday liquidity monitoring")
@@ -570,7 +582,7 @@ def page_models() -> None:
     sm = inv["summary"]
     ui.tiles([dict(label="Models in inventory", value=len(inv["models"]), fmt="int", edge="p"), dict(label="Pass", value=sm["pass"], fmt="int", edge="good"),
               dict(label="Warn", value=sm["warn"], fmt="int", edge="warn"), dict(label="Fail", value=sm["fail"], fmt="int", edge="bad")], cols=4)
-    icon = {"pass": ":material/check_circle:", "warn": ":material/error:", "fail": ":material/cancel:"}
+    icon = {"pass": ":material/check_circle:", "warn": ":material/warning:", "fail": ":material/cancel:"}
     flt = st.segmented_control("Show", ["all", "fail", "warn", "pass"], default="all") or "all"
     for m in inv["models"]:
         if flt != "all" and m["status"] != flt:
@@ -616,8 +628,16 @@ def _answer(q: str, session) -> dict:
     except Exception as exc:  # noqa: BLE001 - endpoint errors are shown
         out, by = {"answer": f"The model endpoint failed: {exc}", "trace": []}, "error"
     bad = ungrounded_numbers(out["answer"], out["trace"], q)
-    log("asked", {"q": q[:160], "by": by, "grounded": not bad})
-    return {"q": q, "answer": out["answer"], "trace": out["trace"], "bad": bad, "by": by, "intent": route.get("intent", "?")}
+    import re as _re
+    has_numbers = bool(_re.search(r"\d", _re.sub(r"\b(run|bank)-[0-9a-f-]+", "", out["answer"])))
+    refused = not out["trace"]
+    if refused:
+        st.session_state.setdefault("refusals", []).append({"q": q[:200], "answer": out["answer"][:200], "intent": route.get("intent", "?")})
+    log("asked", {"q": q[:160], "by": by, "grounded": not bad, "refused": refused})
+    sims = [t.get("args", {}) for t in out["trace"] if t.get("tool") == "simulate_day"]
+    scen = STRESS.get((sims[0] or {}).get("stress", "baseline"), "Normal day") if sims else None
+    return {"q": q, "answer": out["answer"], "trace": out["trace"], "bad": bad, "by": by, "intent": route.get("intent", "?"),
+            "numbers": has_numbers, "scenario": scen}
 
 
 def _steps(m: dict) -> list[dict]:
@@ -625,14 +645,19 @@ def _steps(m: dict) -> list[dict]:
     cited = [p["citation"] for t in m["trace"] if isinstance(t.get("result"), dict) for p in t["result"].get("passages", [])][:1]
     return [{"k": "Asked", "v": f"{who()}"}, {"k": "Router chose", "v": m["intent"]},
             {"k": f"Read-only tools · {len(tools)}", "v": ", ".join(dict.fromkeys(tools)) or "none: refused to act", "ok": None},
-            {"k": "Cited" if cited else "Checked", "v": cited[0] if cited else ("every number traced" if not m["bad"] else "untraced: " + ", ".join(m["bad"])), "ok": not m["bad"]},
+            {"k": "Cited" if cited else "Checked", "v": cited[0] if cited else ("no figures to check" if not m.get("numbers", True) else "every number traced" if not m["bad"] else "untraced: " + ", ".join(m["bad"])),
+             "ok": None if not m.get("numbers", True) else not m["bad"]},
             {"k": "Answered", "v": "with evidence" if m["trace"] else "refusal, no tool run", "ok": True}]
 
 
 def _show(m: dict) -> None:
     ui.pipeline(_steps(m))
     st.markdown(m["answer"])
-    st.markdown(f'<span class="tag {"ok" if not m["bad"] else "no"}">Grounding <b>{"every number traced ✓" if not m["bad"] else "not traced: " + ", ".join(m["bad"])}</b></span>'
+    g = ('<span class="tag">Grounding <b>no figures to check</b></span>' if not m.get("numbers", True) else
+         f'<span class="tag {"ok" if not m["bad"] else "no"}">Grounding <b>{"every number traced ✓" if not m["bad"] else "not traced: " + ", ".join(m["bad"])}</b></span>')
+    if m.get("scenario"):
+        g += f'<span class="tag">Scenario <b>{m["scenario"]}</b></span>'
+    st.markdown(g +
                 f'<span class="tag">Answered by <b>{m["by"]}</b></span><span class="tag"><b>{len(m["trace"])}</b> tool calls</span>', unsafe_allow_html=True)
     for t in m["trace"]:
         args = t.get("args")
@@ -686,6 +711,11 @@ def page_agent() -> None:
                     unsafe_allow_html=True)
         st.dataframe(pd.DataFrame([{"#": a["seq"], "Tool": a["tool"], "Arguments": json.dumps(a["args"]), "ms": a.get("ms"), "Hash": a["hash"][:16] + "…"} for a in session.audit]),
                      hide_index=True, width="stretch")
+        refusals = st.session_state.get("refusals", [])
+        eyebrow(f"Refused or declined · {len(refusals)}")
+        if refusals:
+            st.dataframe(pd.DataFrame([{"Request": x["q"], "Routed as": x["intent"], "Reply": x["answer"]} for x in refusals]), hide_index=True, width="stretch")
+        lede("", "Refusals run no tool, so they are not in the tool chain above; they are kept here and in the team activity log (kind: asked, refused).")
 
 
 # ================================================================== 9. evidence
@@ -742,8 +772,10 @@ def page_evidence() -> None:
             a.plotly_chart(layout(fig, 300, title=f"Real frauds caught reviewing {de['alert_rate']:.1%} of transactions"), config=PLOT)
             g, sh = f["models"]["gradient_boosting"], f["shuffled_split_gradient_boosting"]
             b2.metric("Tested on the future (honest)", f"PR-AUC {g['pr_auc']:.3f}")
-            b2.metric("Shuffled split (flattering)", f"PR-AUC {sh['pr_auc']:.3f}", delta=f"+{f['split_optimism_pr_auc']:.3f} optimism", delta_color="off")
-            b2.metric("Largest train-test drift", f"PSI {f['drift'][0]['psi_train_vs_test']:.2f}")
+            b2.metric("Shuffled split (flattering)", f"PR-AUC {sh['pr_auc']:.3f}", delta=f"overstates by {f['split_optimism_pr_auc']:.3f}", delta_color="inverse")
+            b2.metric("Largest train-test drift", f"PSI {f['drift'][0]['psi_train_vs_test']:.2f}",
+                      help="Population stability index between the training and test periods. Above 0.25 is usually read as a major shift: "
+                           "the later transactions look different, which is why the time-ordered score is the one to trust.")
     with t4:
         d = artifact("deep_forecasting.json")
         if d:

@@ -43,3 +43,10 @@ def test_indicators_and_mapping_monotone():
     past = indicators(md, as_of="2026-09-30")
     assert past["as_of"] <= "2026-09-30"
     assert {f["key"] for f in freshness(md)} == {"sofr", "effr", "rrp", "tga"}
+
+
+def test_month_and_quarter_end_are_judged_on_the_replayed_day():
+    md = load_snapshot()
+    for day, expect in (("2026-09-30", True), ("2026-09-29", True), ("2026-10-30", True), ("2026-09-28", False), ("2026-11-02", False)):
+        assert indicators(md, as_of=day)["month_end_near"] is expect, day
+    assert indicators(md, as_of="2026-09-30")["quarter_end"] and not indicators(md, as_of="2026-10-30")["quarter_end"]

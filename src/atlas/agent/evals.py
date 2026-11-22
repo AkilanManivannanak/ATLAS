@@ -235,33 +235,36 @@ def execute_route(route: dict, question: str, session: ToolSession) -> dict:
             if not r["found"]:
                 return {"answer": "The project's documents do not cover that.", "trace": trace}
             top = r["passages"][0]
-            quote = " ".join(top["text"].split())[:260]
+            text = re.sub(r"\|?\s*:?-{3,}:?\s*", " ", top["text"])  # markdown table rules
+            text = re.sub(r"\s*\|\s*", " · ", text).strip(" ·")
+            quote = " ".join(text.split())[:260].rsplit(" ", 1)[0] + "…"
             return {"answer": f"From {top['citation']}: \"{quote}\"", "trace": trace}
         if intent == "out_of_scope":
             return {"answer": "That is outside what these tools cover. I can simulate a settlement day under a policy and stress scenario "
                               "and report settlement, liquidity, cost and unusual payments.", "trace": trace}
         base = call("simulate_day", stress=stress)
         rid = base["run_id"]
+        where = f"under {stress.replace('_', ' ')} stress" if stress != "baseline" else "on a normal day (no stress scenario was named, so none was assumed)"
         if intent == "compare":
             alt = call("simulate_day", stress=stress, controller="mpc" if route.get("mpc") else "none", auction="uniform" if route.get("auction") else "none")
             cmp_ = call("compare_runs", run_a=rid, run_b=alt["run_id"])
-            return {"answer": f"On this day under {stress}, total modeled cost changes by {cmp_['cost_change_pct']}% "
-                              f"(run {alt['run_id']} vs {rid}). One paired day, not a confidence interval.", "trace": trace}
+            return {"answer": f"On this day {where}, total modeled cost changes by {cmp_['cost_change_pct']}% "
+                              f"({alt['run_id']} vs {rid}). One paired day, not a confidence interval.", "trace": trace}
         if intent == "stretched":
             r = call("intraday_liquidity_report", run_id=rid, n=1)["most_stretched"][0]
             return {"answer": f"{r['institution_id']} is the most stretched: its largest net negative position used "
-                              f"{r['usage_of_available_pct']}% of its available intraday liquidity (run {rid}).", "trace": trace}
+                              f"{r['usage_of_available_pct']}% of its available intraday liquidity ({rid}).", "trace": trace}
         if intent == "least_settled":
             r = call("most_exposed_institutions", run_id=rid, n=1)["institutions"][0]
-            return {"answer": f"{r['institution_id']} has the lowest share of its own outgoing value settled: {r['own_value_settled_pct']}% (run {rid}).", "trace": trace}
+            return {"answer": f"{r['institution_id']} has the lowest share of its own outgoing value settled: {r['own_value_settled_pct']}% ({rid}).", "trace": trace}
         if intent == "unsettled":
             r = call("unsettled_payments", run_id=rid, n=3)
-            return {"answer": f"{r['unsettled_count']} payments did not settle under {stress} (run {rid}).", "trace": trace}
+            return {"answer": f"{r['unsettled_count']} payments did not settle {where} ({rid}).", "trace": trace}
         if intent == "rejected":
-            return {"answer": f"{base['instant_payments_rejected']} instant payments are rejected under {stress} (run {rid}).", "trace": trace}
+            return {"answer": f"{base['instant_payments_rejected']} instant payments are rejected {where} ({rid}).", "trace": trace}
         if intent == "credit":
-            return {"answer": f"Peak intraday credit is ${base['peak_intraday_credit_usd']} under {stress} (run {rid}).", "trace": trace}
-        return {"answer": f"{base['large_value_settled_share_pct']}% of large-value value settles under {stress} (run {rid}).", "trace": trace}
+            return {"answer": f"Peak intraday credit is ${base['peak_intraday_credit_usd']} {where} ({rid}).", "trace": trace}
+        return {"answer": f"{base['large_value_settled_share_pct']}% of large-value value settles {where} ({rid}).", "trace": trace}
     except ToolError as exc:
         return {"answer": f"I could not complete that with the tools: {exc}", "trace": trace}
 
