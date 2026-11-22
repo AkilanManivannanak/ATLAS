@@ -2,42 +2,45 @@
 
 # ATLAS-Σ
 
-### A working model of how US banks settle payments with each other, and what AI can safely do about it
+**How US banks settle payments with each other, simulated on live market data.**
 
-[![ci](https://github.com/AkilanManivannanak/ATLAS/actions/workflows/ci.yml/badge.svg)](https://github.com/AkilanManivannanak/ATLAS/actions/workflows/ci.yml)
-![python](https://img.shields.io/badge/python-3.12%20%7C%203.13-2a78d6)
-![tests](https://img.shields.io/badge/tests-216%20passing-1baf7a)
-![replay](https://img.shields.io/badge/every%20run-replay--verified-1baf7a)
-![deps](https://img.shields.io/badge/simulator%20core-zero%20dependencies-2a78d6)
+[![Open the live app](https://img.shields.io/badge/▶_Open_the_live_app-012169?style=for-the-badge)](https://atlas-sigma.streamlit.app)
+[![Watch the 4K demo](https://img.shields.io/badge/▶_Watch_the_4K_demo-E31837?style=for-the-badge)](docs/assets/atlas_demo_4k.mp4)
 
-## [🚀 Open the live app](https://atlas-sigma.streamlit.app) &nbsp;·&nbsp; [▶ Browser lab](https://akilanmanivannanak.github.io/ATLAS/lab.html) &nbsp;·&nbsp; [📊 Explore the results](https://akilanmanivannanak.github.io/ATLAS/) &nbsp;·&nbsp; [⭐ Review it](https://github.com/AkilanManivannanak/ATLAS/issues/new?template=review.yml)
+![tests](https://img.shields.io/badge/tests-217%20passing-1baf7a) ![replay](https://img.shields.io/badge/every%20run-replay--verified-1baf7a) ![data](https://img.shields.io/badge/data-NY%20Fed%20%2B%20US%20Treasury%2C%20live-2a78d6) ![python](https://img.shields.io/badge/python-3.12-2a78d6)
 
-<img src="docs/assets/app.gif" alt="ATLAS app: payments flowing between twelve banks as particles, banks turning amber and red as payments queue, then the day re-run on today's real funding-market readings" width="100%">
-
-<sub>Payments travel between banks as particles; a bank turns red when more is waiting to leave than it has liquidity. <a href="docs/assets/atlas_demo.mp4">▶ Full 2.5-minute tour (mp4)</a></sub>
+<img src="docs/assets/app.gif" alt="Picking today's live market day, then watching payments settle between twelve banks" width="100%">
 
 </div>
 
-## 👥 Real users
-
-| Who | Role | ★ | What they said |
-|---|---|---|---|
-| *first reviews arriving this week* | | | [watch it live on the Team page →](https://atlas-sigma.streamlit.app/team) |
-
-<sub>Every name here used the live app themselves; their actions are in the app's hash-chained activity log.</sub>
-
-> Simulated banks on real market conditions. SOFR, EFFR, reverse-repo take-up and the Treasury General Account come live from the New York Fed and the US Treasury. The rails are models of Fedwire, CHIPS, FedNow and RTP; they are not connected to those systems and cannot move money.
-
 <table>
 <tr>
-<td width="25%" align="center"><h2>−61%</h2>cost of a settlement day<br><sub>treasury optimiser + liquidity auction vs a plain queue</sub></td>
-<td width="25%" align="center"><h2>4 live feeds</h2>set the day's liquidity<br><sub>NY Fed + US Treasury, freshness checked on every load</sub></td>
-<td width="25%" align="center"><h2>63 / 75</h2>real frauds caught<br><sub>reviewing 0.5% of 284,807 real card transactions</sub></td>
-<td width="25%" align="center"><h2>0</h2>tools that can execute anything<br><sub>agents analyse and propose; people decide</sub></td>
+<td width="25%" align="center"><h2>−61%</h2>cost of a stressed day</td>
+<td width="25%" align="center"><h2>4</h2>live market feeds</td>
+<td width="25%" align="center"><h2>63 / 75</h2>real frauds caught</td>
+<td width="25%" align="center"><h2>0</h2>tools that can move money</td>
 </tr>
 </table>
 
----
+<table>
+<tr>
+<td width="50%"><img src="docs/assets/clip_market.gif" alt="Dragging market readings moves the reserve-tightness gauge and the opening liquidity"><br><b>Drag the market</b> · liquidity reacts</td>
+<td width="50%"><img src="docs/assets/clip_stress.gif" alt="A bank fails to pay; two responses compared; breaking point found"><br><b>Break it</b> · compare fixes · find the limit</td>
+</tr>
+<tr>
+<td><img src="docs/assets/clip_alerts.gif" alt="Opening an alert case and escalating it"><br><b>Investigate</b> · a person decides every alert</td>
+<td><img src="docs/assets/clip_agent.gif" alt="The agent answers with traced numbers and refuses to move money"><br><b>Ask the agent</b> · it can look, never act</td>
+</tr>
+</table>
+
+```bash
+pip install -r requirements.txt && streamlit run streamlit_app.py
+```
+
+<sub>Simulated banks on real conditions: SOFR, EFFR, reverse repo and the Treasury General Account come from public NY Fed and US Treasury APIs. Fedwire, CHIPS, FedNow and RTP are modelled, not connected; nothing here can move money.</sub>
+
+<details>
+<summary><b>Technical deep dive</b> · architecture, results, evidence, model risk, hiring map</summary>
 
 ## Ten pages, one bank-operations desk
 
@@ -363,3 +366,5 @@ data/public/ published Fed statistics used for calibration
 ---
 
 <sub>Docs: [results](docs/19_experimental_results.md) · [architecture](docs/03_system_architecture.md) · [glossary](docs/24_glossary.md) · [decisions](DECISIONS.md) · Cite via [`CITATION.cff`](CITATION.cff) · © Akilan Manivannan. All rights reserved.</sub>
+
+</details>
