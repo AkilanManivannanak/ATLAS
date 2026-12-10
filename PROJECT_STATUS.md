@@ -17,6 +17,10 @@
 | 9. Product | Done: API (analyst, statements, counterfactuals), 9-screen Command Center, Docker, CI, GitHub Pages explorer |
 | 10. Validation | Done: standard (240 runs) and extended (1,320 runs, 11 stresses) benchmarks; headline result replicates in 11/11 stresses and 297/297 stress × cost-model cells; scaling to 669k payments |
 
+## v1.1: governed AI flow
+
+Data-readiness profiler, dense and hybrid retrieval, prompt-injection guardrail with labelled eval, per-answer audit records with token/cost/latency, human approval queue, CI evaluation gate, monitoring. Not done: Kafka streaming, Terraform, model-priced cost for hosted models (prices table is empty until a model is configured).
+
 ## v1.0: live markets, a team desk, and a light app
 
 - **Live funding-market data** (`atlas.live`): SOFR with its 1st/99th percentiles, EFFR and reverse-repo take-up from the New York Fed Markets API, and the Treasury General Account from the Daily Treasury Statement. Keyless, schema- and range-checked, freshness checked against each publisher's lag, and falling back per feed to a dated snapshot that is labelled as such.

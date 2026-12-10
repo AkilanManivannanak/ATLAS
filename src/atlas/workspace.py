@@ -22,12 +22,15 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 _LOCK = threading.Lock()
-KINDS = ("joined", "ran_day", "ran_live_market", "compared", "uploaded", "asked", "case_decision", "review", "pinned", "exported")
+KINDS = ("joined", "ran_day", "ran_live_market", "compared", "uploaded", "asked", "case_decision", "review", "pinned", "exported",
+         "proposed", "approved", "rejected", "guardrail_block")
+PROPOSAL_STATES = ("pending", "approved", "rejected")
 DECISIONS = ("clear", "escalate", "file_report")
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS atlas_events(seq {pk}, at TEXT, usr TEXT, kind TEXT, detail TEXT, prev TEXT, hash TEXT);
 CREATE TABLE IF NOT EXISTS atlas_cases(payment_id TEXT, run TEXT, usr TEXT, decision TEXT, note TEXT, at TEXT, PRIMARY KEY(payment_id, run));
 CREATE TABLE IF NOT EXISTS atlas_reviews(id {pk}, at TEXT, usr TEXT, role TEXT, stars INTEGER, worked TEXT, broke TEXT);
+CREATE TABLE IF NOT EXISTS atlas_proposals(id {pk}, at TEXT, usr TEXT, title TEXT, config TEXT, evidence TEXT, status TEXT, decided_by TEXT, decided_at TEXT, note TEXT);
 """
 
 
@@ -140,6 +143,39 @@ class Workspace:
     def reviews(self) -> list[dict]:
         return self._x("SELECT * FROM atlas_reviews ORDER BY id DESC")
 
+    # ---------------------------------------------------------- human approval of agent proposals
+    def propose(self, user: str, title: str, config: dict, evidence: dict) -> int:
+        """An agent or person proposes a change to the simulated day. It does nothing until a named person approves it."""
+        at = datetime.now(UTC).isoformat(timespec="seconds")
+        args = (at, user, title[:200], json.dumps(config, sort_keys=True), json.dumps(evidence, sort_keys=True, default=str)[:4000], "pending")
+        if self.backend == "sqlite":
+            with _LOCK, self._db:
+                pid = self._db.execute("INSERT INTO atlas_proposals(at,usr,title,config,evidence,status) VALUES(?,?,?,?,?,?)", args).lastrowid
+        else:
+            pid = self._x("INSERT INTO atlas_proposals(at,usr,title,config,evidence,status) VALUES(?,?,?,?,?,?) RETURNING id", args)[0]["id"]
+        self.log(user, "proposed", {"proposal": pid, "title": title[:120]})
+        return int(pid)
+
+    def decide_proposal(self, user: str, pid: int, approve: bool, note: str = "") -> dict:
+        rows = self._x("SELECT * FROM atlas_proposals WHERE id=?", (pid,))
+        if not rows:
+            raise KeyError(pid)
+        p = rows[0]
+        if p["status"] != "pending":
+            raise ValueError(f"proposal {pid} is already {p['status']}")
+        if (user or "guest").strip() in ("", "guest"):
+            raise PermissionError("a named person must approve or reject")
+        status = "approved" if approve else "rejected"
+        at = datetime.now(UTC).isoformat(timespec="seconds")
+        self._x("UPDATE atlas_proposals SET status=?, decided_by=?, decided_at=?, note=? WHERE id=?", (status, user, at, note[:500], pid))
+        self.log(user, status, {"proposal": pid, "title": p["title"][:120], "proposed_by": p["user"]})
+        return self._x("SELECT * FROM atlas_proposals WHERE id=?", (pid,))[0]
+
+    def proposals(self, status: str | None = None) -> list[dict]:
+        rows = self._x("SELECT * FROM atlas_proposals" + (" WHERE status=?" if status else "") + " ORDER BY id DESC", (status,) if status else ())
+        return [r | {"config": json.loads(r["config"]), "evidence": json.loads(r["evidence"])} for r in rows]
+
     def export(self) -> dict:
         return {"exported_at": datetime.now(UTC).isoformat(timespec="seconds"), "backend": self.backend, "chain_intact": self.verify(),
-                "events": self.events(10_000), "cases": list(self.decisions().values()), "reviews": self.reviews()}
+                "events": self.events(10_000), "cases": list(self.decisions().values()), "reviews": self.reviews(),
+                "proposals": self.proposals()}

@@ -36,13 +36,20 @@ class OpenAICompatClient:
         self.model = model or os.environ.get("ATLAS_LLM_MODEL", "llama3.1")
         self.api_key = api_key or os.environ.get("ATLAS_LLM_API_KEY", "")
         self.timeout_s = timeout_s
+        self.usage = {"prompt_tokens": 0, "completion_tokens": 0, "calls": 0, "model_reported": None}
 
     def complete(self, messages: list[dict], tools: list[dict]) -> dict:
         body = json.dumps({"model": self.model, "messages": messages, "tools": tools, "temperature": 0}).encode()
         headers = {"Content-Type": "application/json"} | ({"Authorization": f"Bearer {self.api_key}"} if self.api_key else {})
         req = urllib.request.Request(f"{self.base_url}/chat/completions", data=body, headers=headers, method="POST")
         with urllib.request.urlopen(req, timeout=self.timeout_s) as resp:  # noqa: S310 - URL is operator-configured
-            return json.loads(resp.read())["choices"][0]["message"]
+            data = json.loads(resp.read())
+        u = data.get("usage") or {}
+        self.usage["prompt_tokens"] += int(u.get("prompt_tokens") or 0)
+        self.usage["completion_tokens"] += int(u.get("completion_tokens") or 0)
+        self.usage["calls"] += 1
+        self.usage["model_reported"] = data.get("model") or self.usage["model_reported"]
+        return data["choices"][0]["message"]
 
 
 class LLMAgent:

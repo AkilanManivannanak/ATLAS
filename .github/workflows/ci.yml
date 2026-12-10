@@ -31,6 +31,8 @@ jobs:
       - run: pip install -r requirements.txt pyyaml      # Streamlit app and manifest tests (PyTorch tests skip in CI)
       - run: ruff check src tests scripts streamlit_app.py
       - run: pytest -q
+      - name: AI evaluation gate (agent, red-team, guardrails, retrieval vs data/eval_thresholds.json)
+        run: python -m atlas.evalgate
       - name: Smoke benchmark (every row must replay exactly)
         run: python -m atlas.benchmark --preset smoke --out /tmp/bench
   frontend:

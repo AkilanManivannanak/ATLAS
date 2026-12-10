@@ -47,3 +47,17 @@ def test_postgres_backend_same_behaviour():
     assert again.decisions("run1")["P-1"]["decision"] == "escalate"
     assert [e["user"] for e in again.events()][-1] == "ana" and again.verify()
     assert {p["user"] for p in again.people()} == {"ana", "ben"}
+
+
+def test_proposals_need_a_named_human(tmp_path):
+    ws = Workspace(tmp_path / "w.db")
+    pid = ws.propose("agent", "Use MPC + uniform auction today", {"controller": "mpc", "auction": "uniform"}, {"cost_change_pct": -67.2})
+    assert ws.proposals("pending")[0]["id"] == pid
+    with pytest.raises(PermissionError):
+        ws.decide_proposal("guest", pid, True)
+    done = ws.decide_proposal("ana", pid, True, "checked the A/B")
+    assert done["status"] == "approved" and done["decided_by"] == "ana"
+    with pytest.raises(ValueError):
+        ws.decide_proposal("ben", pid, False)
+    kinds = [e["kind"] for e in ws.events()]
+    assert "proposed" in kinds and "approved" in kinds and ws.verify()

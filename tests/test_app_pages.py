@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 
-@pytest.mark.parametrize("page", ["page_markets", "page_stress", "page_upload", "page_alerts", "page_controls", "page_models", "page_agent", "page_evidence", "page_team"])
+@pytest.mark.parametrize("page", ["page_markets", "page_stress", "page_upload", "page_alerts", "page_controls", "page_models", "page_agent", "page_evidence", "page_team", "page_governance"])
 def test_page_renders(page, tmp_path, monkeypatch):
     pytest.importorskip("streamlit")
     monkeypatch.setenv("ATLAS_DB", str(tmp_path / "ws.db"))

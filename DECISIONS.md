@@ -225,3 +225,23 @@ Each feed is fetched independently and validated; a feed that fails falls back t
 ## D-042 — The team workspace is tamper-evident, not authenticated
 
 Names are typed, not verified, so the workspace never holds anything secret and every row is hash-chained like the ledger. The aim is that a group of reviewers can see each other's work and edits are detectable, not access control.
+
+## D-043 — One governed flow for every AI answer
+
+Input guardrail, read-only tools, output screening, grounding check and an audit record (model, tokens from the endpoint's own usage, cost, latency, hash) run on every question, and the AI governance page shows each stage with live numbers. Unknown model prices are recorded as cost 0 and flagged unpriced rather than guessed.
+
+## D-044 — The guardrail is rules plus a published miss list
+
+A rule screen is cheap, explainable and testable. Its labelled set keeps two attacks it misses (a paraphrase and base64) so the recall figure is honest; execution requests pass through so the agent refuses them on the record instead of silently.
+
+## D-045 — Dense and hybrid retrieval are measured, not adopted
+
+The LSA embedding index and reciprocal-rank fusion do not beat BM25 on hit@1 in this corpus, so the agent keeps BM25. The comparison is regenerated and floored in the eval gate.
+
+## D-046 — Agents propose, people approve
+
+Configuration changes suggested by the agent or the stress lab become proposals. Guests cannot decide; a decided proposal cannot be decided again; approving applies only to the approver's simulated session.
+
+## D-047 — An evaluation gate fails CI
+
+`python -m atlas.evalgate` checks agent, control agents, guardrail and retrieval against `data/eval_thresholds.json` and exits non-zero on any regression.

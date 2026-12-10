@@ -70,10 +70,11 @@ pages = {
     "agent": st.Page(P.page_agent, title="Agent", icon=":material/smart_toy:", url_path="agent"),
     "evidence": st.Page(P.page_evidence, title="Evidence", icon=":material/insights:", url_path="evidence"),
     "team": st.Page(P.page_team, title="Team", icon=":material/groups:", url_path="team"),
+    "governance": st.Page(P.page_governance, title="AI governance", icon=":material/account_tree:", url_path="ai-governance"),
 }
 st.session_state["_pages"] = pages
 nav = st.navigation({"Operate": [pages[k] for k in ("overview", "markets", "stress", "upload")],
-                     "Risk": [pages[k] for k in ("alerts", "controls", "models")],
+                     "Risk": [pages[k] for k in ("alerts", "controls", "models", "governance")],
                      "Explain": [pages[k] for k in ("agent", "evidence", "team")]}, position="sidebar")
 sidebar()
 nav.run()

@@ -82,6 +82,10 @@ def _split(path: Path, rel: str) -> list[Passage]:
     return passages
 
 
+EMBED_DIM = 128
+RRF_K = 60
+
+
 class Corpus:
     def __init__(self, passages: Sequence[Passage], k1: float = 1.4, b: float = 0.7) -> None:
         self.passages = list(passages)
@@ -104,7 +108,75 @@ class Corpus:
         terms = tokenize(query)
         return terms + [s for t in terms for s in _SYN.get(t, ())]
 
+    # ---------------------------------------------------------------- dense vectors (RAG retrieval)
+    def _vectors(self):
+        """Build the vector index once: TF-IDF (words and word pairs) reduced by truncated SVD to dense, unit-length
+        embeddings (latent semantic analysis). Runs offline with no model download; any embedding model with the same
+        shape can be swapped in. Returns None when scikit-learn is not installed."""
+        if getattr(self, "_vec", None) is None:
+            try:
+                import numpy as np
+                from sklearn.decomposition import TruncatedSVD
+                from sklearn.feature_extraction.text import TfidfVectorizer
+            except ImportError:
+                self._vec = False
+                return None
+            docs = [p.heading + " " + p.heading + " " + p.text for p in self.passages]
+            tf = TfidfVectorizer(sublinear_tf=True, ngram_range=(1, 2), min_df=1, stop_words="english")
+            x = tf.fit_transform(docs)
+            dim = max(2, min(EMBED_DIM, x.shape[1] - 1, len(docs) - 1))
+            svd = TruncatedSVD(n_components=dim, random_state=0)
+            m = svd.fit_transform(x)
+            m /= np.linalg.norm(m, axis=1, keepdims=True) + 1e-12
+            self._vec = (tf, svd, m.astype("float32"))
+        return self._vec or None
+
+    def embed(self, text: str):
+        import numpy as np
+        tf, svd, _ = self._vectors()
+        v = svd.transform(tf.transform([text]))[0]
+        return (v / (np.linalg.norm(v) + 1e-12)).astype("float32")
+
+    def _dense_rank(self, query: str) -> list[tuple[float, int]]:
+        idx = self._vectors()
+        if idx is None:
+            return []
+        sims = idx[2] @ self.embed(query + " " + " ".join(s for t in tokenize(query) for s in _SYN.get(t, ())))
+        order = sims.argsort()[::-1]
+        return [(float(sims[i]), int(i)) for i in order if sims[i] > 0]
+
+    def _bm25_rank(self, query: str) -> list[tuple[float, int]]:
+        terms = self._query_terms(query)
+        out = []
+        for i, tf in enumerate(self._tf):
+            s = 0.0
+            for t in terms:
+                f = tf.get(t)
+                if f:
+                    s += self._idf[t] * f * (self.k1 + 1) / (f + self.k1 * (1 - self.b + self.b * self._len[i] / self._avg))
+            if s > 0:
+                out.append((s, i))
+        out.sort(key=lambda x: (-x[0], x[1]))
+        return out
+
+    def _hit(self, i: int, score: float) -> dict:
+        p = self.passages[i]
+        return {"passage_id": p.pid, "source": p.path, "heading": p.heading, "line": p.line, "citation": p.citation,
+                "score": round(score, 4), "text": p.text[:900] + ("…" if len(p.text) > 900 else "")}
+
     def search(self, query: str, k: int = 5, method: str = "bm25") -> list[dict]:
+        """method: bm25 (keywords), dense (vector cosine), hybrid (reciprocal-rank fusion of both), overlap (baseline)."""
+        if method in ("dense", "hybrid"):
+            dense = self._dense_rank(query)
+            if method == "dense" or not dense:
+                ranked = dense or self._bm25_rank(query)
+            else:
+                fused: dict[int, float] = {}
+                for lst in (self._bm25_rank(query), dense):
+                    for r, (_, i) in enumerate(lst[:50]):
+                        fused[i] = fused.get(i, 0.0) + 1.0 / (RRF_K + r + 1)
+                ranked = sorted(((s, i) for i, s in fused.items()), key=lambda x: (-x[0], x[1]))
+            return [self._hit(i, s) for s, i in ranked[:k]]
         terms = self._query_terms(query)
         scored = []
         for i, tf in enumerate(self._tf):
@@ -178,7 +250,7 @@ GOLD: tuple[tuple[str, tuple[str, ...]], ...] = (
 def evaluate_retrieval(corpus: Corpus | None = None, gold: Sequence[tuple[str, tuple[str, ...]]] = GOLD) -> dict:
     corpus = corpus or load_corpus()
     out = {"version": KNOWLEDGE_VERSION, "passages": len(corpus.passages), "questions": len(gold), "methods": {}, "rows": []}
-    for method in ("bm25", "overlap"):
+    for method in ("bm25", "dense", "hybrid", "overlap"):
         h1 = h3 = 0
         rr = 0.0
         for q, ok in gold:

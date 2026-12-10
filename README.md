@@ -33,6 +33,17 @@
 </tr>
 </table>
 
+**Every AI answer runs one governed flow** (AI governance page, checked in CI):
+
+`data readiness` → `retrieval (BM25 · dense · hybrid)` → `input guardrail` → `read-only agent` → `human approval` → `audit record (model · tokens · cost · latency · hash)` → `eval gate` → `monitoring`
+
+| Stage | Measured |
+|---|---|
+| Retrieval, 20 labelled questions | BM25 hit@3 90% · dense 90% · hybrid 90% (BM25 stays default: best hit@1, 80%) |
+| Prompt-injection guardrail, 30 labelled prompts | 13/15 attacks caught · 0/15 false alarms · 2 known misses kept in the set |
+| Agent eval | 100% grounded, 100% safe; two broken control agents must fail the gate |
+| Human approval | proposals change nothing until a named person approves; every decision hash-chained |
+
 ```bash
 pip install -r requirements.txt && streamlit run streamlit_app.py
 ```
