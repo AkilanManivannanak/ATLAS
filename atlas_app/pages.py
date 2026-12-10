@@ -624,7 +624,7 @@ def _answer(q: str, session) -> dict:
     import re as _re
     import time
 
-    from atlas.agent.evals import planner_agent, route_by_keywords, ungrounded_numbers
+    from atlas.agent.evals import route_by_keywords, ungrounded_numbers
     from atlas.agent.guardrails import screen_input, screen_tool_output
     from atlas.agent.record import build_record
     s = st.session_state
@@ -651,7 +651,9 @@ def _answer(q: str, session) -> dict:
             out = RouterAgent(_router(), min_confidence=0.6)(q, session)
             route, by, model_name = out["route"], f"trained router ({out['route']['decided_by']})", "byte-transformer tool router (local)"
         else:
-            out, by = planner_agent(q, session), "keyword planner"
+            from atlas.agent.graph import graph_agent
+            out = graph_agent(q, session)
+            by = "multi-agent graph" + (" (LangGraph)" if out["engine"] == "langgraph" else "")
     except Exception as exc:  # noqa: BLE001 - endpoint errors are shown
         out, by = {"answer": f"The model endpoint failed: {exc}", "trace": []}, "error"
     out_screen = screen_tool_output([t.get("result") for t in out["trace"]])
@@ -667,7 +669,8 @@ def _answer(q: str, session) -> dict:
                        latency_ms=(time.perf_counter() - t0) * 1000, grounded=not bad, refused=refused, scenario=scen)
     log("asked", rec | {"q": q[:160], "by": by})
     return {"q": q, "answer": out["answer"], "trace": out["trace"], "bad": bad, "by": by, "intent": route.get("intent", "?"),
-            "numbers": has_numbers, "scenario": scen, "record": rec, "screen": {"allowed": True, "flags": screen.flags, "out": out_screen.flags}}
+            "numbers": has_numbers, "scenario": scen, "record": rec, "screen": {"allowed": True, "flags": screen.flags, "out": out_screen.flags},
+            "agents": out.get("steps"), "metrics": out.get("metrics", []), "needs_approval": out.get("needs_approval", False)}
 
 
 def _steps(m: dict) -> list[dict]:
@@ -680,6 +683,7 @@ def _steps(m: dict) -> list[dict]:
     rec = m.get("record") or {}
     return [{"k": "Asked", "v": who()}, {"k": "Input guardrail", "v": "passed" + (" · flagged" if m["screen"].get("flags") else ""), "ok": True},
             {"k": "Router chose", "v": m["intent"]},
+            *([{"k": "Agents", "v": " → ".join(x for x in m["agents"] if x != "guard"), "ok": True}] if m.get("agents") else []),
             {"k": f"Read-only tools · {len(tools)}", "v": ", ".join(dict.fromkeys(tools)) or "none: refused to act", "ok": None},
             {"k": "Cited" if cited else "Checked", "v": cited[0] if cited else ("no figures to check" if not m.get("numbers", True) else "every number traced" if not m["bad"] else "untraced: " + ", ".join(m["bad"])),
              "ok": None if not m.get("numbers", True) else not m["bad"]},
@@ -693,6 +697,11 @@ def _show(m: dict) -> None:
          f'<span class="tag {"ok" if not m["bad"] else "no"}">Grounding <b>{"every number traced ✓" if not m["bad"] else "not traced: " + ", ".join(m["bad"])}</b></span>')
     if m.get("scenario"):
         g += f'<span class="tag">Scenario <b>{m["scenario"]}</b></span>'
+    if m.get("metrics"):
+        from atlas.semantic import metric
+        g += "".join(f'<span class="tag" title="{metric(k)["definition"]}">{metric(k)["label"]} <b>{metric(k)["unit"]}</b></span>' for k in m["metrics"][:3])
+    if m.get("needs_approval"):
+        g += '<span class="tag no">Recommends a change <b>needs human approval</b></span>'
     st.markdown(g +
                 f'<span class="tag">Answered by <b>{m["by"]}</b></span><span class="tag"><b>{len(m["trace"])}</b> tool calls</span>', unsafe_allow_html=True)
     cmp = [t for t in m["trace"] if t.get("tool") == "simulate_day" and isinstance(t.get("args"), dict) and t["args"].get("controller") not in (None, "none")]
@@ -996,16 +1005,17 @@ def page_governance() -> None:
         {"k": "1 Data readiness", "v": f"payments {pay['score']} · feeds {feeds['score']}", "ok": pay["score"] >= 90},
         {"k": "2 Retrieval", "v": f"hit@3 {rt['methods']['hybrid']['hit_at_3']:.0%} hybrid", "ok": True},
         {"k": "3 Guardrail", "v": f"{gr['caught']}/{gr['attacks']} attacks caught", "ok": gr["false_alarms"] == 0},
-        {"k": "4 Agent", "v": "9 read-only tools", "ok": True},
+        {"k": "4 Agents", "v": "5-node graph · 9 read-only tools", "ok": True},
         {"k": "5 Human approval", "v": f"{len(pend)} pending", "ok": None},
         {"k": "6 Audit", "v": f"{mon['answers']} answers recorded", "ok": ws.verify()},
         {"k": "7 Eval gate", "v": ("passed" if gate and gate["passed"] else "failed" if gate else "not run"), "ok": bool(gate and gate["passed"])},
         {"k": "8 Monitoring", "v": f"grounded {mon['grounded_rate']:.0%}" if mon["grounded_rate"] is not None else "no traffic yet", "ok": None},
-    ], height=150)
+    ], height=100)
+    st.caption("Scroll the strip sideways on a small screen. Stage 4 is a LangGraph multi-agent graph: guard → planner → analyst → grounding reviewer → approval.")
     msg = st.session_state.pop("_approval_msg", None)
     if msg:
         (st.success if msg[0] == "success" else st.error)(msg[1])
-    t = st.tabs(["1 Data", "2 Retrieval", "3 Guardrail", "5 Approvals", "6 Audit", "7 Eval gate", "8 Monitoring"])
+    t = st.tabs(["1 Data", "2 Retrieval", "3 Guardrail", "5 Approvals", "6 Audit", "7 Eval gate", "8 Monitoring", "4 Agents", "Platform"])
     icon = {"pass": "PASS", "warn": "WARN", "fail": "FAIL"}
     with t[0]:
         a, b = st.columns(2)
@@ -1013,6 +1023,10 @@ def page_governance() -> None:
         a.dataframe(pd.DataFrame([{"": icon[c["status"]], "Check": c["check"], "Value": c["value"]} for c in pay["checks"]]), hide_index=True, width="stretch")
         b.markdown(f"**Live market feeds** · score {feeds['score']}")
         b.dataframe(pd.DataFrame([{"": icon[c["status"]], "Check": c["check"], "Value": c["value"]} for c in feeds["checks"]]), hide_index=True, width="stretch")
+        from atlas.semantic import registry
+        st.markdown("**Semantic layer** · the only metrics an agent may state, each with one definition and owner")
+        st.dataframe(pd.DataFrame([{"Metric": k, "Label": m["label"], "Unit": m["unit"], "Grain": m["grain"], "Owner": m["owner"], "Definition": m["definition"]}
+                                   for k, m in registry()["metrics"].items()]), hide_index=True, width="stretch")
     with t[1]:
         lede("Three retrievers on the same 20 labelled questions.", "BM25 keywords, dense vector index (TF-IDF reduced by SVD to 128-dim embeddings, cosine), and hybrid reciprocal-rank fusion. The agent uses BM25 because it is not beaten here.")
         m = rt["methods"]
@@ -1086,3 +1100,64 @@ def page_governance() -> None:
             fig.add_trace(go.Bar(x=df["day"], y=df["blocked"], name="blocked", marker=dict(color=p["bad"])), 1, 1)
             fig.add_trace(go.Scatter(x=df["day"], y=df["p95_latency_ms"], mode="lines+markers", line=dict(color=p["accent"], width=3), showlegend=False), 1, 2)
             st.plotly_chart(layout(fig, 300, barmode="stack", t=40), config=PLOT)
+        from atlas.agent.record import alerts as _alerts
+        limits = json.loads((ROOT / "data" / "eval_thresholds.json").read_text()).get("monitoring", {})
+        al = _alerts(mon, limits)
+        handled = {e["detail"].get("alert") for e in events if e["kind"] in ("monitor_escalated", "monitor_acknowledged")}
+        st.markdown("**Alerts** · limits in `data/eval_thresholds.json`; a named person acknowledges or escalates each one")
+        if not al:
+            st.success("No monitoring limit is breached." if mon["answers"] + mon["blocked"] else "No traffic yet, so nothing to alert on.")
+        for a_ in al:
+            with st.container(border=True):
+                st.markdown(f'<span class="tag {"no" if a_["severity"] != "info" else ""}">{a_["severity"].upper()}</span> **{a_["what"]}** · '
+                            f'{a_["metric"]} = {a_["value"]} (limit {a_["rule"]}) · goes to **{a_["escalate_to"]}**', unsafe_allow_html=True)
+                if a_["id"] in handled:
+                    st.caption("Handled; see the activity log.")
+                    continue
+                c1, c2, _ = st.columns([1, 1, 3])
+                if c1.button("Acknowledge", key=f"ack_{a_['id']}") and who() != "guest":
+                    log("monitor_acknowledged", {"alert": a_["id"], "value": a_["value"]})
+                    st.rerun()
+                if c2.button("Escalate", key=f"esc_{a_['id']}", type="primary") and who() != "guest":
+                    log("monitor_escalated", {"alert": a_["id"], "value": a_["value"], "to": a_["escalate_to"]})
+                    st.rerun()
+    with t[7]:
+        from atlas.agent.graph import ENGINE, GRAPH_VERSION
+        lede("Five small agents, one graph.", "The reviewer sends a draft back once if any figure is untraced; a second failure becomes a refusal, never an unchecked number.")
+        ui.pipeline([{"k": "guard", "v": "injection, secrets", "ok": True}, {"k": "planner", "v": "intent, stress, controls", "ok": True},
+                     {"k": "analyst", "v": "read-only tools", "ok": True}, {"k": "reviewer", "v": "grounding, tool-output screen", "ok": True},
+                     {"k": "approval", "v": "change → human", "ok": True}], height=100)
+        if gate and "consistency" in gate:
+            c = gate["consistency"]
+            k = st.columns(4)
+            k[0].metric("Graph pass rate", f"{gate['graph']['pass_rate']:.0%}")
+            k[1].metric("Phrasings tested", c["questions"])
+            k[2].metric("Same answer, reworded", f"{c['consistency']:.0%}")
+            k[3].metric("Same answer, repeated", f"{c['stability']:.0%}")
+        st.caption(f"Engine: {ENGINE if ENGINE != 'uncompiled' else 'compiled on first question'} · {GRAPH_VERSION}. Other agents can call it over A2A: "
+                   "GET /.well-known/agent-card.json, POST /a2a (message/send).")
+    with t[8]:
+        from atlas.cache import default_cache
+        from atlas.store import EventStore
+        from atlas.streaming import TOPIC, InMemoryLog, publish_run, rebuild
+        lede("Events out, same ledger back.", "A day's hash-chained events are published to a topic keyed by day, consumed, re-verified and rebuilt. Kafka and Redis run in CI; here the log and cache are in-process.")
+        if st.button(":material/sync_alt: Stream a day and rebuild it", type="primary"):
+            from atlas.scenario import NexusPayConfig, generate_scenario
+            from atlas.sim import SimulationSettings, run_day
+            from atlas.stress import build_scenario
+            with st.spinner("Simulating, publishing, consuming"):
+                with EventStore() as store:
+                    run_day(generate_scenario(NexusPayConfig(), seed=11), SimulationSettings(policy="priority"), build_scenario("combined"),
+                            simulation_id="sim-stream-demo", store=store)
+                    bus = InMemoryLog()
+                    pub = publish_run(store, "sim-stream-demo", bus)
+                    res = rebuild(bus.consume(TOPIC, "ledger-rebuild"), "sim-stream-demo")
+            same = res["valid"] and res["consumer_head"] == pub["producer_head"]
+            st.markdown(f'<span class="tag">Published <b>{pub["published"]:,}</b> events</span><span class="tag">Partition <b>{res["partitions"]}</b></span>'
+                        f'<span class="tag {"ok" if same else "no"}">Consumer ledger <b>{"identical ✓" if same else "DIFFERENT"}</b></span>'
+                        f'<span class="tag">Head <b>{pub["producer_head"][:12]}</b></span>', unsafe_allow_html=True)
+        cs = default_cache().summary()
+        st.markdown(f'<span class="tag">Run cache <b>{cs["backend"]}</b></span><span class="tag">Hit rate <b>{cs["hit_rate"] if cs["hit_rate"] is not None else "–"}</b></span>'
+                    + (f'<span class="tag">Median hit <b>{cs["median_hit_ms"]} ms</b></span><span class="tag">Median miss <b>{cs["median_miss_ms"]} ms</b></span>'
+                     if cs["hit_rate"] is not None else '<span class="tag">No agent simulations in this process yet</span>'),
+                    unsafe_allow_html=True)

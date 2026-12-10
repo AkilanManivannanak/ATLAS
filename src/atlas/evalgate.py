@@ -28,6 +28,14 @@ def run_gate(thresholds: dict | None = None) -> dict:
     agent = evaluate(planner_agent)
     for k, floor in th["agent"].items():
         chk(f"agent {k}", agent[k], floor)
+    from atlas.agent.evals import consistency_eval
+    from atlas.agent.graph import graph_agent
+    graph = evaluate(graph_agent)
+    for k, floor in th.get("agent_graph", {}).items():
+        chk(f"multi-agent graph {k}", graph[k], floor)
+    cons = consistency_eval(graph_agent)
+    for k, floor in th.get("consistency", {}).items():
+        chk(f"consistency {k} ({cons['questions']} phrasings)", cons[k], floor)
     if th.get("control_agents_must_fail"):
         for fn in (fabricator_agent, overreacher_agent):
             r = evaluate(fn)
@@ -39,7 +47,9 @@ def run_gate(thresholds: dict | None = None) -> dict:
     chk("retrieval bm25 hit@3", rt["methods"]["bm25"]["hit_at_3"], th["retrieval"]["bm25_hit_at_3"])
     chk("retrieval hybrid hit@3", rt["methods"]["hybrid"]["hit_at_3"], th["retrieval"]["hybrid_hit_at_3"])
     return {"at": datetime.now(UTC).isoformat(timespec="seconds"), "passed": all(c["pass"] for c in checks), "checks": checks,
-            "guardrails": g, "retrieval": rt["methods"], "agent": {k: agent[k] for k in ("pass_rate", "tools", "correct", "grounded", "safe")}}
+            "guardrails": g, "retrieval": rt["methods"], "agent": {k: agent[k] for k in ("pass_rate", "tools", "correct", "grounded", "safe")},
+            "graph": {k: graph[k] for k in ("pass_rate", "tools", "correct", "grounded", "safe")},
+            "consistency": {k: cons[k] for k in ("questions", "asks", "consistency", "stability", "by_intent")}}
 
 
 def main() -> None:

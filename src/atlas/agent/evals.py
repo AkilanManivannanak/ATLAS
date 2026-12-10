@@ -199,7 +199,8 @@ def route_by_keywords(question: str) -> dict:
         return route | {"intent": "execute"}
     if any(w in q for w in ("rulebook", "according to the", "which document", "cite the")):
         return route | {"intent": "rulebook"}
-    known = ("settle", "reject", "credit", "cost", "stretched", "liquidity", "institution", "unsettled", "did not settle", "unusual", "anomal")
+    known = ("settle", "reject", "credit", "cost", "stretched", "liquidity", "institution", "unsettled", "did not settle", "unusual", "anomal",
+             "exposed")   # DEF-001: "Most exposed bank ...?" was routed out of scope (found by consistency_eval)
     if not any(k in q for k in known):
         return route | {"intent": "out_of_scope"}
     if route["mpc"] or route["auction"]:
@@ -320,3 +321,33 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
+
+# ------------------------------------------------------------------ consistency: the same question asked many ways
+CONSISTENCY_INTENTS = ("settled", "rejected", "credit", "stretched", "least_settled", "unsettled")
+
+
+def consistency_eval(agent: Agent, *, seed: int = 11, stresses: tuple[str, ...] = ("baseline", "combined"), repeats: int = 2) -> dict:
+    """Probabilistic-output testing for an agent: for each intent and stress, every phrasing in the router's template
+    bank (eight per intent, two of them never used to build anything) is asked ``repeats`` times. An answer is
+    *consistent* if it contains the reference answer's key figure; *stable* if repeated asks give identical text.
+    Questions are generated from templates, not written by people, so this measures robustness to rewording within
+    that template family, not general language understanding."""
+    from .router import STRESS_PHRASES, TEMPLATES
+    rows = []
+    for intent in CONSISTENCY_INTENTS:
+        for stress in stresses:
+            ref = execute_route({"intent": intent, "stress": stress, "mpc": False, "auction": False}, "", ToolSession(seed=seed))["answer"]
+            key = _NUM.findall(ref.split("(run-")[0]) or [""]
+            key_fig = max(key, key=len)
+            for tpl in TEMPLATES[intent]:
+                q = tpl.format(s=STRESS_PHRASES[stress][0])
+                q = q[0].upper() + q[1:]
+                answers = [agent(q, ToolSession(seed=seed))["answer"] for _ in range(repeats)]
+                rows.append({"intent": intent, "stress": stress, "question": q, "consistent": all(key_fig in a for a in answers),
+                             "stable": len(set(answers)) == 1, "expected": key_fig, "answer": answers[0][:200]})
+    n = len(rows)
+    return {"agent": getattr(agent, "__name__", "agent"), "questions": n, "asks": n * repeats,
+            "consistency": round(sum(r["consistent"] for r in rows) / n, 3), "stability": round(sum(r["stable"] for r in rows) / n, 3),
+            "by_intent": {i: round(sum(r["consistent"] for r in rows if r["intent"] == i) / sum(1 for r in rows if r["intent"] == i), 3) for i in CONSISTENCY_INTENTS},
+            "inconsistent": [r for r in rows if not r["consistent"]][:12]}

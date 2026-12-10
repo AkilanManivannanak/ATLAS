@@ -28,13 +28,68 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - run: pip install -r requirements-lock.txt ruff && pip install --no-deps -e .
-      - run: pip install -r requirements.txt pyyaml      # Streamlit app and manifest tests (PyTorch tests skip in CI)
+      - run: pip install -r requirements.txt pyyaml langgraph pytest-bdd fakeredis   # app, manifest, agent-graph and BDD tests (PyTorch tests skip in CI)
       - run: ruff check src tests scripts streamlit_app.py
       - run: pytest -q
       - name: AI evaluation gate (agent, red-team, guardrails, retrieval vs data/eval_thresholds.json)
         run: python -m atlas.evalgate
       - name: Smoke benchmark (every row must replay exactly)
         run: python -m atlas.benchmark --preset smoke --out /tmp/bench
+  services:
+    # Kafka (Redpanda speaks the Kafka API) and Redis, for the streaming and cache integration tests.
+    runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Start Redpanda (Kafka API)
+        run: |
+          docker run -d --name redpanda -p 9092:9092 docker.redpanda.com/redpandadata/redpanda:v24.2.7 \
+            redpanda start --mode dev-container --smp 1 --kafka-addr PLAINTEXT://0.0.0.0:9092 --advertise-kafka-addr PLAINTEXT://localhost:9092
+          for i in $(seq 1 30); do docker exec redpanda rpk cluster health 2>/dev/null | grep -q "Healthy:.*true" && exit 0; sleep 2; done
+          docker logs redpanda; exit 1
+      - run: pip install -r requirements-lock.txt && pip install --no-deps -e . && pip install confluent-kafka redis
+      - name: Kafka round trip and shared Redis cache against real services
+        env:
+          ATLAS_KAFKA_BOOTSTRAP: localhost:9092
+          ATLAS_REDIS_URL: redis://localhost:6379/0
+        run: pytest -q tests/integration -rs
+  e2e:
+    # Playwright drives the real Streamlit app in a browser.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt && pip install --no-deps -e . && pip install pytest playwright && python -m playwright install --with-deps chromium
+      - name: Start the app
+        run: |
+          nohup streamlit run streamlit_app.py --server.headless true --server.port 8501 > /tmp/app.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf localhost:8501/_stcore/health && exit 0; sleep 2; done
+          cat /tmp/app.log; exit 1
+      - name: Browser tests
+        env:
+          ATLAS_E2E_URL: http://localhost:8501
+        run: pytest -q tests/e2e -rs
+  terraform:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: deploy/terraform/gcp-cloud-run
+    steps:
+      - uses: actions/checkout@v6
+      - uses: hashicorp/setup-terraform@v3
+      - run: terraform fmt -check -recursive -diff
+      - run: terraform init -backend=false -input=false
+      - run: terraform validate
   frontend:
     runs-on: ubuntu-latest
     defaults:

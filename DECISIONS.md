@@ -245,3 +245,27 @@ Configuration changes suggested by the agent or the stress lab become proposals.
 ## D-047 — An evaluation gate fails CI
 
 `python -m atlas.evalgate` checks agent, control agents, guardrail and retrieval against `data/eval_thresholds.json` and exits non-zero on any regression.
+
+## D-048 — Multi-agent orchestration as a LangGraph graph, with a plain-Python twin
+
+Guard, planner, analyst, reviewer and approval are separate nodes so each control is a place you can point at. The reviewer sends an ungrounded draft back once and then refuses, so an unchecked figure can never leave the graph. If LangGraph is not installed the same node functions run in the same order; the evaluation suite scores both identically.
+
+## D-049 — A semantic layer the agent must speak through
+
+Every figure a tool returns has one registered definition, unit, grain and owner (`data/semantic/metrics.json`). A test fails if a tool returns a figure the registry does not define. Answers show which metrics they cited.
+
+## D-050 — Stream ledger events keyed by day
+
+Kafka orders messages within a partition, not across them, so events are keyed by `simulation_id`: one day, one partition, in order. The consumer recomputes every hash and rebuilds the ledger; equality of head hashes is the end-to-end check. Redpanda (Kafka API) runs the round trip in CI.
+
+## D-051 — Cache simulated days, never uploaded ones
+
+A generated day is a pure function of seed, config, settings and code version, so it is safe to cache (Redis when configured). An uploaded scenario has no stable identity to key on, so it is never cached. A Redis outage degrades to memory instead of failing the request.
+
+## D-052 — A2A for agents, MCP for tools
+
+MCP exposes the read-only tools to other models; A2A exposes the whole governed analyst to other agents, with the same guardrail, reviewer and refusal behaviour. A blocked request returns a task in state `rejected`.
+
+## D-053 — Terraform for GCP, validated but not applied
+
+The Cloud Run module creates a dedicated service account that can read exactly one secret; the secret's value is added out of band so it never sits in Terraform state. CI runs `fmt` and `validate`. It has not been applied to a real project, and the docs say so.

@@ -23,7 +23,7 @@ from pathlib import Path
 
 _LOCK = threading.Lock()
 KINDS = ("joined", "ran_day", "ran_live_market", "compared", "uploaded", "asked", "case_decision", "review", "pinned", "exported",
-         "proposed", "approved", "rejected", "guardrail_block")
+         "proposed", "approved", "rejected", "guardrail_block", "monitor_escalated", "monitor_acknowledged")
 PROPOSAL_STATES = ("pending", "approved", "rejected")
 DECISIONS = ("clear", "escalate", "file_report")
 _SCHEMA = """

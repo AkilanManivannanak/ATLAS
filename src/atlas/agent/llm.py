@@ -30,11 +30,34 @@ class ChatClient(Protocol):
     def complete(self, messages: list[dict], tools: list[dict]) -> dict: ...   # returns the assistant message dict
 
 
+# Provider presets for OpenAI-compatible endpoints. Only "ollama" has been run in this project; the Gemini and
+# Vertex AI presets follow Google's published OpenAI-compatibility endpoints but have not been called from here.
+PROVIDERS = {
+    "ollama": {"base_url": "http://localhost:11434/v1", "model": "llama3.1", "key_env": None},
+    "gemini": {"base_url": "https://generativelanguage.googleapis.com/v1beta/openai", "model": "gemini-2.5-flash", "key_env": "GEMINI_API_KEY"},
+    # Vertex AI: key is an OAuth access token (gcloud auth print-access-token); model like "google/gemini-2.5-flash".
+    "vertex": {"base_url": "https://{region}-aiplatform.googleapis.com/v1/projects/{project}/locations/{region}/endpoints/openapi",
+               "model": "google/gemini-2.5-flash", "key_env": "ATLAS_LLM_API_KEY"},
+}
+
+
+def provider_settings(name: str | None = None) -> dict:
+    name = name or os.environ.get("ATLAS_LLM_PROVIDER", "ollama")
+    if name not in PROVIDERS:
+        raise ValueError(f"unknown provider {name!r}; choose from {sorted(PROVIDERS)}")
+    p = dict(PROVIDERS[name])
+    p["base_url"] = p["base_url"].format(region=os.environ.get("ATLAS_GCP_REGION", "us-central1"), project=os.environ.get("ATLAS_GCP_PROJECT", "PROJECT"))
+    p["api_key"] = os.environ.get(p.pop("key_env") or "", "")
+    return p | {"provider": name}
+
+
 class OpenAICompatClient:
     def __init__(self, base_url: str | None = None, model: str | None = None, api_key: str | None = None, timeout_s: int = 120) -> None:
-        self.base_url = (base_url or os.environ.get("ATLAS_LLM_BASE_URL", "http://localhost:11434/v1")).rstrip("/")
-        self.model = model or os.environ.get("ATLAS_LLM_MODEL", "llama3.1")
-        self.api_key = api_key or os.environ.get("ATLAS_LLM_API_KEY", "")
+        preset = provider_settings()
+        self.provider = preset["provider"]
+        self.base_url = (base_url or os.environ.get("ATLAS_LLM_BASE_URL") or preset["base_url"]).rstrip("/")
+        self.model = model or os.environ.get("ATLAS_LLM_MODEL") or preset["model"]
+        self.api_key = api_key or os.environ.get("ATLAS_LLM_API_KEY") or preset["api_key"]
         self.timeout_s = timeout_s
         self.usage = {"prompt_tokens": 0, "completion_tokens": 0, "calls": 0, "model_reported": None}
 

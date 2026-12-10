@@ -56,6 +56,9 @@ app = FastAPI(
     description="Synthetic multi-rail financial-infrastructure digital twin. Research use only: no real payments, "
                 "no connection to Fedwire, CHIPS, FedNow or RTP, and no real banking data.",
 )
+from .a2a import router as _a2a_router  # noqa: E402 - router needs the app's security module, imported above
+
+app.include_router(_a2a_router)
 app.add_middleware(CORSMiddleware, allow_origins=os.environ.get("ATLAS_CORS_ORIGINS", "*").split(","), allow_methods=["*"], allow_headers=["*"])
 
 

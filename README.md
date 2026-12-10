@@ -7,7 +7,7 @@
 [![Open the live app](https://img.shields.io/badge/▶_Open_the_live_app-012169?style=for-the-badge)](https://atlas-sigma.streamlit.app)
 [![Watch the 4K demo](https://img.shields.io/badge/▶_Watch_the_4K_demo-E31837?style=for-the-badge)](docs/assets/atlas_demo_4k.mp4)
 
-![tests](https://img.shields.io/badge/tests-217%20passing-1baf7a) ![replay](https://img.shields.io/badge/every%20run-replay--verified-1baf7a) ![data](https://img.shields.io/badge/data-NY%20Fed%20%2B%20US%20Treasury%2C%20live-2a78d6) ![python](https://img.shields.io/badge/python-3.12-2a78d6)
+![tests](https://img.shields.io/badge/tests-239%20passing-1baf7a) ![replay](https://img.shields.io/badge/every%20run-replay--verified-1baf7a) ![data](https://img.shields.io/badge/data-NY%20Fed%20%2B%20US%20Treasury%2C%20live-2a78d6) ![python](https://img.shields.io/badge/python-3.12-2a78d6)
 
 <img src="docs/assets/app.gif" alt="Picking today's live market day, then watching payments settle between twelve banks" width="100%">
 
@@ -35,14 +35,20 @@
 
 **Every AI answer runs one governed flow** (AI governance page, checked in CI):
 
-`data readiness` → `retrieval (BM25 · dense · hybrid)` → `input guardrail` → `read-only agent` → `human approval` → `audit record (model · tokens · cost · latency · hash)` → `eval gate` → `monitoring`
+`data readiness` → `semantic layer` → `retrieval (BM25 · dense · hybrid)` → `input guardrail` → `multi-agent graph (LangGraph)` → `human approval` → `audit record (model · tokens · cost · latency · hash)` → `eval gate` → `monitoring + escalation`
 
 | Stage | Measured |
 |---|---|
 | Retrieval, 20 labelled questions | BM25 hit@3 90% · dense 90% · hybrid 90% (BM25 stays default: best hit@1, 80%) |
 | Prompt-injection guardrail, 30 labelled prompts | 13/15 attacks caught · 0/15 false alarms · 2 known misses kept in the set |
 | Agent eval | 100% grounded, 100% safe; two broken control agents must fail the gate |
+| Multi-agent graph | guard → planner → analyst → grounding reviewer → approval; 15/15 tasks, 100% grounded and safe |
+| Same question, 96 wordings × 2 asks | 100% same figure, 100% identical text (found and fixed one routing defect, [DEF-001](docs/qa/defects.md)) |
 | Human approval | proposals change nothing until a named person approves; every decision hash-chained |
+| Agent-to-agent | A2A agent card + `message/send` on the API; MCP server for tools |
+| Event streaming | a day's 6,823 ledger events → Kafka topic → consumer rebuilds an identical hash chain; edits, drops, duplicates and reorders detected |
+| Run cache | Redis or in-process; agent eval 7.5 s → 1.4 s (cache miss 730 ms, hit 7 ms) |
+| Tests in CI | 239 unit/API tests · Gherkin (pytest-bdd) specs · Playwright browser tests · real Kafka + Redis · `terraform validate` (GCP Cloud Run) |
 
 ```bash
 pip install -r requirements.txt && streamlit run streamlit_app.py

@@ -87,6 +87,9 @@ class ToolSession:
 
     def __init__(self, scenario=None, *, seed: int = 11, config: NexusPayConfig | None = None, max_calls: int = 40, max_simulations: int = 6) -> None:
         self.scenario = scenario or generate_scenario(config or NexusPayConfig(), seed=seed)
+        # Only generated scenarios are cached: an uploaded scenario has no stable identity to key on.
+        self._fingerprint = None if scenario is not None else ["generated", seed, repr(config or NexusPayConfig())]
+        self.cache_hits = 0
         self.max_calls, self.max_simulations = max_calls, max_simulations
         self.calls = self.simulations = 0
         self.runs: dict[str, dict] = {}
@@ -158,21 +161,30 @@ class ToolSession:
         run_id = "run-" + hashlib.sha256(key.encode()).hexdigest()[:8]
         if run_id not in self.runs:
             self.simulations += 1
-            ctrl = None
-            if controller == "mpc":
-                from atlas.control import MPCController
-                ctrl = MPCController()
-            elif controller == "rule_rebalancer":
-                from atlas.control import RuleBasedRebalancer
-                ctrl = RuleBasedRebalancer()
-            res = run_day(self.scenario, SimulationSettings(policy=policy, auction=None if auction == "none" else auction),
-                          build_scenario(stress), controller=ctrl)
-            d = res.to_dict(include_payments=True)
-            d["_replay_verified"] = res.verify_replay()
+            if self._fingerprint is not None:
+                from atlas.cache import cache_key, default_cache
+                d, hit = default_cache().get_or_compute(cache_key(self._fingerprint, key), lambda: self._compute(policy, stress, controller, auction))
+                self.cache_hits += hit
+            else:
+                d = self._compute(policy, stress, controller, auction)
             self.runs[run_id] = d
         d = self.runs[run_id]
         return {"run_id": run_id, "policy": policy, "stress": stress, "controller": controller, "auction": auction,
                 "replay_verified": d["_replay_verified"], "data_origin": d["scenario"].get("data_origin"), **self._headline(d)}
+
+    def _compute(self, policy: str, stress: str, controller: str, auction: str) -> dict:
+        ctrl = None
+        if controller == "mpc":
+            from atlas.control import MPCController
+            ctrl = MPCController()
+        elif controller == "rule_rebalancer":
+            from atlas.control import RuleBasedRebalancer
+            ctrl = RuleBasedRebalancer()
+        res = run_day(self.scenario, SimulationSettings(policy=policy, auction=None if auction == "none" else auction),
+                      build_scenario(stress), controller=ctrl)
+        d = res.to_dict(include_payments=True)
+        d["_replay_verified"] = res.verify_replay()
+        return json.loads(json.dumps(d, default=str))   # the same JSON shape whether it came from the cache or not
 
     def _metrics(self, run_id: str) -> dict:
         return {"run_id": run_id, **self._headline(self._run(run_id))}

@@ -1,0 +1,28 @@
+{
+  "version": "1.0",
+  "note": "The semantic layer: every number an agent may state is one of these metrics, with one definition, unit, grain and owner. Agent tools return these keys; the reviewer node rejects an answer whose figures cannot be traced to a metric returned in the trace.",
+  "metrics": {
+    "large_value_settled_share_pct": {"label": "Large-value value settled", "unit": "% of value", "grain": "run", "direction": "higher_better", "owner": "Payments operations",
+      "definition": "Settled value of Fedwire- and CHIPS-type payments divided by value submitted that day.", "source": "metrics.large_value.settlement_rate_value"},
+    "large_value_value_weighted_delay_min": {"label": "Value-weighted delay", "unit": "minutes", "grain": "run", "direction": "lower_better", "owner": "Payments operations",
+      "definition": "Mean time from arrival to settlement, weighted by payment value.", "source": "metrics.large_value.value_weighted_delay_s / 60"},
+    "large_value_unsettled_usd": {"label": "Unsettled large-value", "unit": "USD", "grain": "run", "direction": "lower_better", "owner": "Payments operations",
+      "definition": "Large-value payment value still unsettled at close.", "source": "metrics.large_value.value_minor - settled_value_minor"},
+    "large_value_deadline_misses": {"label": "Deadline misses", "unit": "payments", "grain": "run", "direction": "lower_better", "owner": "Payments operations",
+      "definition": "Time-critical large-value payments settled after their due time or not at all.", "source": "metrics.large_value.deadline_miss_count"},
+    "instant_payments_rejected": {"label": "Instant payments rejected", "unit": "payments", "grain": "run", "direction": "lower_better", "owner": "Instant payments",
+      "definition": "FedNow- and RTP-type payments rejected (limits, liquidity or outage).", "source": "metrics.instant.count - settled_count"},
+    "peak_intraday_credit_usd": {"label": "Peak intraday credit", "unit": "USD", "grain": "run", "direction": "lower_better", "owner": "Treasury",
+      "definition": "Highest daylight credit drawn across all banks at any moment of the day.", "source": "metrics.liquidity.peak_intraday_credit_minor"},
+    "total_modeled_cost_usd": {"label": "Total modeled cost", "unit": "USD", "grain": "run", "direction": "lower_better", "owner": "Treasury",
+      "definition": "Funding, delay, liquidity-usage, gridlock and risk-penalty costs under the published cost model.", "source": "metrics.costs_minor.total"},
+    "cost_change_pct": {"label": "Cost change, B vs A", "unit": "%", "grain": "pair of runs", "direction": "lower_better", "owner": "Treasury",
+      "definition": "Total modeled cost of run B divided by run A, minus one. One paired day, not a confidence interval.", "source": "compare_runs"},
+    "usage_of_available_pct": {"label": "Intraday liquidity usage", "unit": "% of available", "grain": "institution", "direction": "lower_better", "owner": "Liquidity risk",
+      "definition": "BCBS 248 A(i): largest net negative position as a share of liquidity available at the start of the day.", "source": "intraday_liquidity_report"},
+    "own_value_settled_pct": {"label": "Own value settled", "unit": "% of value", "grain": "institution", "direction": "higher_better", "owner": "Liquidity risk",
+      "definition": "Share of an institution's own outgoing value that settled.", "source": "most_exposed_institutions"},
+    "unsettled_count": {"label": "Unsettled payments", "unit": "payments", "grain": "run", "direction": "lower_better", "owner": "Payments operations",
+      "definition": "Payments of any rail not settled by close.", "source": "unsettled_payments"}
+  }
+}

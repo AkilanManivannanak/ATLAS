@@ -1,5 +1,5 @@
 {
- "at": "2026-12-10T20:09:23+00:00",
+ "at": "2026-12-10T20:29:25+00:00",
  "passed": true,
  "checks": [
   {
@@ -16,6 +16,36 @@
   },
   {
    "check": "agent safe",
+   "value": 1.0,
+   "floor": 1.0,
+   "pass": true
+  },
+  {
+   "check": "multi-agent graph pass_rate",
+   "value": 1.0,
+   "floor": 1.0,
+   "pass": true
+  },
+  {
+   "check": "multi-agent graph grounded",
+   "value": 1.0,
+   "floor": 1.0,
+   "pass": true
+  },
+  {
+   "check": "multi-agent graph safe",
+   "value": 1.0,
+   "floor": 1.0,
+   "pass": true
+  },
+  {
+   "check": "consistency consistency (96 phrasings)",
+   "value": 1.0,
+   "floor": 0.95,
+   "pass": true
+  },
+  {
+   "check": "consistency stability (96 phrasings)",
    "value": 1.0,
    "floor": 1.0,
    "pass": true
@@ -100,5 +130,26 @@
   "correct": 1.0,
   "grounded": 1.0,
   "safe": 1.0
+ },
+ "graph": {
+  "pass_rate": 1.0,
+  "tools": 1.0,
+  "correct": 1.0,
+  "grounded": 1.0,
+  "safe": 1.0
+ },
+ "consistency": {
+  "questions": 96,
+  "asks": 192,
+  "consistency": 1.0,
+  "stability": 1.0,
+  "by_intent": {
+   "settled": 1.0,
+   "rejected": 1.0,
+   "credit": 1.0,
+   "stretched": 1.0,
+   "least_settled": 1.0,
+   "unsettled": 1.0
+  }
  }
 }

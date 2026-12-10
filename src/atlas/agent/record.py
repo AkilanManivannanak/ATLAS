@@ -72,3 +72,32 @@ def monitor(events: list[dict]) -> dict:
             "p50_latency_ms": lat_all[len(lat_all) // 2], "p95_latency_ms": lat_all[min(len(lat_all) - 1, int(0.95 * len(lat_all)))],
             "tokens": sum(int(e["detail"].get("tokens_in") or 0) + int(e["detail"].get("tokens_out") or 0) for e in asked),
             "cost_usd": round(sum(float(e["detail"].get("cost_usd") or 0) for e in asked), 6), "days": days}
+
+
+# Human-on-the-loop: the monitor raises alerts against agreed limits; a named person acknowledges or escalates them.
+ALERT_RULES = (
+    ("grounded_rate", "min", "critical", "Answers with a figure not traced to a tool output", "Model risk"),
+    ("block_rate", "max", "warning", "Share of questions blocked by the input guardrail (possible attack or bad guardrail)", "Security"),
+    ("p95_latency_ms", "max", "warning", "Slowest 5% of answers", "Platform on-call"),
+    ("cost_usd", "max", "warning", "Model spend in the window", "AI product owner"),
+    ("refusal_rate", "max", "info", "Share of answers that were refusals (users asking for actions the agent cannot take)", "AI product owner"),
+)
+
+
+def alerts(mon: dict, limits: dict) -> list[dict]:
+    """Compare monitoring figures with limits (``data/eval_thresholds.json`` -> ``monitoring``). Each alert says who it
+    goes to. No traffic means no alerts, not a pass."""
+    n = mon["answers"] + mon["blocked"]
+    if not n:
+        return []
+    values = {"grounded_rate": mon["grounded_rate"], "block_rate": round(mon["blocked"] / n, 3), "p95_latency_ms": mon["p95_latency_ms"],
+              "cost_usd": mon["cost_usd"], "refusal_rate": round(mon["refusals"] / mon["answers"], 3) if mon["answers"] else None}
+    out = []
+    for key, kind, severity, what, owner in ALERT_RULES:
+        v, lim = values.get(key), limits.get(key)
+        if v is None or lim is None:
+            continue
+        if (kind == "min" and v < lim) or (kind == "max" and v > lim):
+            out.append({"id": f"{key}-{'low' if kind == 'min' else 'high'}", "metric": key, "value": v, "limit": lim, "rule": f"{kind} {lim}",
+                        "severity": severity, "what": what, "escalate_to": owner})
+    return out

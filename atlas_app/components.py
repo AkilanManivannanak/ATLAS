@@ -149,7 +149,8 @@ enter(playing?0:T-1);btn();requestAnimationFrame(tick);
 def pipeline(steps: list[dict], height: int = 120) -> None:
     """steps: {k: small label, v: value, ok: bool|None}. Nodes appear one after another and connect."""
     html = """<div id="p"></div><style>
-#p{display:flex;flex-wrap:wrap;align-items:center;gap:0;padding:8px 2px}
+#p{display:flex;flex-wrap:nowrap;align-items:center;gap:0;padding:8px 2px 10px;overflow-x:auto;scrollbar-width:thin}
+.s,.ln{flex-shrink:0}
 .s{border:2px solid __PRIMARY__;border-radius:12px;padding:8px 12px;background:#fff;opacity:0;transform:translateY(6px);transition:all .45s;max-width:210px}
 .s.on{opacity:1;transform:none}.s.ok{border-color:__GOOD__}.s.no{border-color:__BAD__}.s.dim{border-style:dashed;border-color:__ACCENT3__}
 .k{font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:__MUTED__}
