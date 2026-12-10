@@ -7,7 +7,8 @@ COPY pyproject.toml README.md requirements-lock.txt ./
 COPY src ./src
 RUN pip install -r requirements-lock.txt && pip install --no-deps .
 COPY results ./results
-ENV ATLAS_DATA_DIR=/data ATLAS_RESULTS_DIR=/app/results
+COPY data ./data
+ENV ATLAS_DATA_DIR=/data ATLAS_RESULTS_DIR=/app/results ATLAS_ROOT=/app
 RUN mkdir -p /data && chown atlas:atlas /data
 USER atlas
 EXPOSE 8000

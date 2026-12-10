@@ -8,10 +8,13 @@ without a definition (tested in ``tests/test_jd_capabilities.py``).
 from __future__ import annotations
 
 import json
+import os
 from functools import lru_cache
 from pathlib import Path
 
-PATH = Path(__file__).resolve().parents[2] / "data" / "semantic" / "metrics.json"
+# Source checkout: <repo>/data/...; installed package (API image): $ATLAS_ROOT/data/...
+_ROOT = Path(os.environ.get("ATLAS_ROOT") or Path(__file__).resolve().parents[2])
+PATH = _ROOT / "data" / "semantic" / "metrics.json"
 
 
 @lru_cache(maxsize=1)

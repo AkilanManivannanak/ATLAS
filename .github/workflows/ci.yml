@@ -81,9 +81,12 @@ jobs:
         run: pytest -q tests/e2e -rs
   terraform:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        module: [gcp-cloud-run, azure-container-apps]
     defaults:
       run:
-        working-directory: deploy/terraform/gcp-cloud-run
+        working-directory: deploy/terraform/${{ matrix.module }}
     steps:
       - uses: actions/checkout@v6
       - uses: hashicorp/setup-terraform@v3
@@ -120,3 +123,10 @@ jobs:
           docker run -d --name api -p 8000:8000 -e ATLAS_DEMO_RUNS=0 atlas-sigma-api:ci
           for i in $(seq 1 30); do curl -sf localhost:8000/api/v1/health && exit 0; sleep 2; done
           docker logs api; exit 1
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+      - name: A2A contract, called from the typed TypeScript client
+        run: node --experimental-strip-types frontend/scripts/a2a-smoke.mts http://localhost:8000
+      - name: Load test (latency percentiles, error rate, p95 budgets)
+        run: python3 scripts/load_test.py --url http://localhost:8000 --requests 300 --concurrency 12

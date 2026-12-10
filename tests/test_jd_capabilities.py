@@ -149,3 +149,20 @@ def test_provider_presets(monkeypatch):
     monkeypatch.setenv("ATLAS_LLM_PROVIDER", "nope")
     with pytest.raises(ValueError):
         provider_settings()
+
+
+def test_azure_preset_and_event_hubs_settings(monkeypatch):
+    from atlas.agent.llm import OpenAICompatClient
+    from atlas.streaming import kafka_security
+    for k in ("ATLAS_LLM_BASE_URL", "ATLAS_LLM_MODEL", "ATLAS_LLM_API_KEY"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("ATLAS_LLM_PROVIDER", "azure")
+    monkeypatch.setenv("ATLAS_AZURE_OPENAI_RESOURCE", "bank-ai")
+    monkeypatch.setenv("AZURE_OPENAI_API_KEY", "k")
+    c = OpenAICompatClient()
+    assert c.base_url == "https://bank-ai.openai.azure.com/openai/v1" and c.auth_header == "api-key"
+    monkeypatch.delenv("ATLAS_KAFKA_SASL_USERNAME", raising=False)
+    assert kafka_security() == {}
+    monkeypatch.setenv("ATLAS_KAFKA_SASL_USERNAME", "$ConnectionString")
+    monkeypatch.setenv("ATLAS_KAFKA_SASL_PASSWORD", "Endpoint=sb://x/")
+    assert kafka_security()["security.protocol"] == "SASL_SSL"

@@ -19,9 +19,9 @@
 
 ## v1.1: governed AI flow
 
-Data-readiness profiler, semantic layer, dense and hybrid retrieval, prompt-injection guardrail with labelled eval, a LangGraph multi-agent graph with a grounding reviewer, consistency testing across 96 wordings, per-answer audit records with token/cost/latency, human approval queue, monitoring alerts with acknowledge/escalate, A2A endpoint, Kafka event streaming with consumer-side ledger rebuild, Redis run cache, Terraform for GCP Cloud Run, Gherkin and Playwright tests, and a CI evaluation gate.
+Data-readiness profiler, semantic layer, dense and hybrid retrieval, prompt-injection guardrail with labelled eval, a LangGraph multi-agent graph with a grounding reviewer, consistency testing across 96 wordings, per-answer audit records with token/cost/latency, human approval queue, monitoring alerts with acknowledge/escalate, A2A endpoint, Kafka event streaming with consumer-side ledger rebuild, Redis run cache, Terraform for GCP Cloud Run and Azure Container Apps, a typed TypeScript A2A client, a load test with p95 budgets, Gherkin and Playwright tests, and a CI evaluation gate.
 
-Verified where: unit, API, BDD and evaluation tests run everywhere; Redis was also tested against a real Redis server locally; Kafka (Redpanda), Redis, Playwright and Terraform run as separate CI jobs. Not done: Terraform has not been applied to a real GCP project; the Gemini and Vertex AI presets have not been called; model-priced cost stays empty until a hosted model is configured.
+Verified where: unit, API, BDD and evaluation tests run everywhere; Redis was also tested against a real Redis server locally; Kafka (Redpanda), Redis, Playwright and Terraform run as separate CI jobs. Not done: neither Terraform module has been applied to a real cloud account; the Gemini, Vertex AI and Azure OpenAI presets have not been called; model-priced cost stays empty until a hosted model is configured.
 
 ## v1.0: live markets, a team desk, and a light app
 

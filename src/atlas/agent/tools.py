@@ -86,7 +86,8 @@ class ToolSession:
     """One agent conversation: its scenario, its runs, its budgets and its audit chain."""
 
     def __init__(self, scenario=None, *, seed: int = 11, config: NexusPayConfig | None = None, max_calls: int = 40, max_simulations: int = 6) -> None:
-        self.scenario = scenario or generate_scenario(config or NexusPayConfig(), seed=seed)
+        # The scenario is generated on first use: a refusal or a rulebook question never pays for it (DEF-003).
+        self._scenario, self._seed, self._config = scenario, seed, config
         # Only generated scenarios are cached: an uploaded scenario has no stable identity to key on.
         self._fingerprint = None if scenario is not None else ["generated", seed, repr(config or NexusPayConfig())]
         self.cache_hits = 0
@@ -95,6 +96,12 @@ class ToolSession:
         self.runs: dict[str, dict] = {}
         self.audit: list[dict] = []
         self._tools = {t.name: t for t in self._build()}
+
+    @property
+    def scenario(self):
+        if self._scenario is None:
+            self._scenario = generate_scenario(self._config or NexusPayConfig(), seed=self._seed)
+        return self._scenario
 
     # ------------------------------------------------------------------ public surface
     def list_tools(self) -> list[dict]:

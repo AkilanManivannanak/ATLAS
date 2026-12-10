@@ -72,13 +72,25 @@ class InMemoryLog:
         return sum(len(rows) - self.committed.get((group, topic, p), 0) for p, rows in enumerate(self.topics.get(topic, [])))
 
 
+def kafka_security() -> dict:
+    """SASL settings from the environment. Azure Event Hubs' Kafka endpoint, for example:
+    ``ATLAS_KAFKA_BOOTSTRAP=<namespace>.servicebus.windows.net:9093 ATLAS_KAFKA_SASL_USERNAME='$ConnectionString'
+    ATLAS_KAFKA_SASL_PASSWORD='Endpoint=sb://...'``. Unset means plaintext (local Redpanda or Kafka)."""
+    user = os.environ.get("ATLAS_KAFKA_SASL_USERNAME")
+    if not user:
+        return {}
+    return {"security.protocol": "SASL_SSL", "sasl.mechanism": os.environ.get("ATLAS_KAFKA_SASL_MECHANISM", "PLAIN"),
+            "sasl.username": user, "sasl.password": os.environ["ATLAS_KAFKA_SASL_PASSWORD"]}
+
+
 class KafkaBus:
     """Same interface on a real Kafka (or Kafka-compatible, e.g. Redpanda, Azure Event Hubs) cluster."""
 
     def __init__(self, bootstrap: str | None = None) -> None:
         from confluent_kafka import Producer
         self.bootstrap = bootstrap or os.environ["ATLAS_KAFKA_BOOTSTRAP"]
-        self.producer = Producer({"bootstrap.servers": self.bootstrap, "enable.idempotence": True, "acks": "all"})
+        self.security = kafka_security()
+        self.producer = Producer({"bootstrap.servers": self.bootstrap, "enable.idempotence": True, "acks": "all"} | self.security)
         self._errors: list[str] = []
 
     def produce(self, topic: str, key: str, value: dict) -> tuple[int, int]:
@@ -96,7 +108,7 @@ class KafkaBus:
 
     def consume(self, topic: str, group: str, max_records: int = 1_000_000, timeout_s: float = 20) -> list[Record]:
         from confluent_kafka import Consumer
-        c = Consumer({"bootstrap.servers": self.bootstrap, "group.id": group, "auto.offset.reset": "earliest", "enable.auto.commit": False})
+        c = Consumer({"bootstrap.servers": self.bootstrap, "group.id": group, "auto.offset.reset": "earliest", "enable.auto.commit": False} | self.security)
         c.subscribe([topic])
         out: list[Record] = []
         idle = 0.0

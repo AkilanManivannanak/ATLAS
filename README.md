@@ -7,7 +7,7 @@
 [![Open the live app](https://img.shields.io/badge/▶_Open_the_live_app-012169?style=for-the-badge)](https://atlas-sigma.streamlit.app)
 [![Watch the 4K demo](https://img.shields.io/badge/▶_Watch_the_4K_demo-E31837?style=for-the-badge)](docs/assets/atlas_demo_4k.mp4)
 
-![tests](https://img.shields.io/badge/tests-239%20passing-1baf7a) ![replay](https://img.shields.io/badge/every%20run-replay--verified-1baf7a) ![data](https://img.shields.io/badge/data-NY%20Fed%20%2B%20US%20Treasury%2C%20live-2a78d6) ![python](https://img.shields.io/badge/python-3.12-2a78d6)
+![tests](https://img.shields.io/badge/tests-240%20passing-1baf7a) ![replay](https://img.shields.io/badge/every%20run-replay--verified-1baf7a) ![data](https://img.shields.io/badge/data-NY%20Fed%20%2B%20US%20Treasury%2C%20live-2a78d6) ![python](https://img.shields.io/badge/python-3.12-2a78d6)
 
 <img src="docs/assets/app.gif" alt="Picking today's live market day, then watching payments settle between twelve banks" width="100%">
 
@@ -48,7 +48,9 @@
 | Agent-to-agent | A2A agent card + `message/send` on the API; MCP server for tools |
 | Event streaming | a day's 6,823 ledger events → Kafka topic → consumer rebuilds an identical hash chain; edits, drops, duplicates and reorders detected |
 | Run cache | Redis or in-process; agent eval 7.5 s → 1.4 s (cache miss 730 ms, hit 7 ms) |
-| Tests in CI | 239 unit/API tests · Gherkin (pytest-bdd) specs · Playwright browser tests · real Kafka + Redis · `terraform validate` (GCP Cloud Run) |
+| Load test, 12 concurrent clients | refusal p95 40 ms (was 858 ms before [DEF-003](docs/qa/defects.md)) · grounded analysis p95 235 ms · 0 errors in 975 requests |
+| Clients and clouds | typed TypeScript A2A client · LLM presets for Ollama, Gemini, Vertex AI, Azure OpenAI · Kafka over SASL for Azure Event Hubs · Terraform for GCP Cloud Run and Azure Container Apps |
+| Tests in CI | 240 unit/API tests · Gherkin (pytest-bdd) specs · Playwright browser tests · real Kafka + Redis · TypeScript A2A contract test · load test with p95 budgets · `terraform validate` (GCP and Azure) |
 
 ```bash
 pip install -r requirements.txt && streamlit run streamlit_app.py

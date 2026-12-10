@@ -269,3 +269,11 @@ MCP exposes the read-only tools to other models; A2A exposes the whole governed 
 ## D-053 — Terraform for GCP, validated but not applied
 
 The Cloud Run module creates a dedicated service account that can read exactly one secret; the secret's value is added out of band so it never sits in Terraform state. CI runs `fmt` and `validate`. It has not been applied to a real project, and the docs say so.
+
+## D-054 — Performance budgets in CI, not benchmarks
+
+`scripts/load_test.py` runs 12 concurrent clients against the API container and fails CI if any request errors or a scenario's p95 exceeds a loose budget. CI runners are shared, so the budgets catch regressions (DEF-003 was one), not hardware differences.
+
+## D-055 — Two clouds, one shape
+
+GCP Cloud Run and Azure Container Apps modules make the same promises: a dedicated runtime identity, one secret store it can read, secret values added out of band, scale to zero with a cap. Both are validated in CI; neither has been applied.
